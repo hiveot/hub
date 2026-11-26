@@ -28,6 +28,7 @@ const (
 	PropIDPassword   = "password"
 	PropIDSunrise    = "sunrise"
 	PropIDSunset     = "sunset"
+	PropIDDeviceTime = "time"
 	PropIDTMZOffset  = "TMZOffset"
 )
 
@@ -344,8 +345,8 @@ func (igw *IsyGateway) HandleConfigRequest(
 	return err
 }
 
-// MakeTD returns the Gateway TD document
-func (igw *IsyGateway) MakeTD() *wot.TD {
+// CreateTD returns the Gateway TD document
+func (igw *IsyGateway) CreateTD() *wot.TD {
 
 	tdoc := wot.NewTD(igw.GetID(), igw.Configuration.DeviceSpecs.Model, vocab.DeviceNetGateway)
 	tdoc.Description = igw.Configuration.DeviceSpecs.Make + "-" + igw.Configuration.DeviceSpecs.Model
@@ -478,15 +479,16 @@ func (igw *IsyGateway) ReadIsyThings() error {
 
 				// enable it to publish its notifications
 				it.SetNotificationSink(igw.GetNotificationSink())
+				it.SetRequestSink(igw.GetRequestSink())
 
 				// start it right away
 				it.Start()
 			}
 			if err != nil {
 				slog.Error("Error adding ISY device. Ignored.", "err", err)
-			} else {
-				// publish the device TD
-				igw.WriteTD(it.MakeTD())
+				// } else {
+				// 	// publish the device TD
+				// 	igw.WriteTD(it.MakeTD())
 			}
 		}
 	}
@@ -516,6 +518,7 @@ func (igw *IsyGateway) RefreshProperties(onlyChanges bool) (err error) {
 
 	sunrise := int64(igw.Time.Sunrise-igw.Time.TMZOffset) - NTP_OFFSET
 	sunset := int64(igw.Time.Sunset-igw.Time.TMZOffset) - NTP_OFFSET
+	deviceTime := int64(igw.Time.NTP-igw.Time.TMZOffset) - NTP_OFFSET
 
 	props := map[string]any{
 		vocab.PropDeviceMake:            igw.Configuration.DeviceSpecs.Make,
@@ -539,6 +542,7 @@ func (igw *IsyGateway) RefreshProperties(onlyChanges bool) (err error) {
 		PropIDNTPEnabled: strconv.FormatBool(igw.System.NTPEnabled),
 		PropIDTMZOffset:  strconv.FormatInt(int64(igw.Time.TMZOffset), 10),
 		PropIDDSTEnabled: strconv.FormatBool(igw.Time.DST),
+		PropIDDeviceTime: time.Unix(deviceTime, 0).Format(time.RFC3339),
 	}
 	igw.PubProperties(props, onlyChanges)
 
@@ -583,7 +587,7 @@ func (igw *IsyGateway) RefreshStatus() error {
 func (igw *IsyGateway) Start() {
 
 	// publish the gateway TD
-	tdoc := igw.MakeTD()
+	tdoc := igw.CreateTD()
 	tdoc.ID = igw.GetID()
 	tdoc.SetType(vocab.DeviceGatewayInsteon)
 	igw.WriteTD(tdoc)
@@ -637,7 +641,7 @@ func (igw *IsyGateway) startHeartbeat() (stopFn func()) {
 
 		// publish node TDs and values
 		if isConnected && tdCountDown <= 0 {
-			tdoc := igw.MakeTD()
+			tdoc := igw.CreateTD()
 			tdoc.ID = igw.GetID()
 			tdoc.SetType(wot.AtTypeGateway)
 			igw.WriteTD(tdoc)

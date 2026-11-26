@@ -182,7 +182,8 @@ func (it *IsyThing) Start() {
 
 	err := it.WriteTD(it.tdoc)
 	if err != nil {
-		slog.Warn("Start: Publishing ISY Thing TD failed", "ThingID", it.GetID())
+		slog.Warn("Start: Publishing ISY Thing TD failed",
+			"ThingID", it.GetID(), "err", err.Error())
 	}
 
 	enabledDisabled := "enabled"

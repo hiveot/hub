@@ -53,14 +53,14 @@ func HandleLatestValues(
 		propValues, err = co.ReadAllProperties(thingID)
 		eventValues, err = co.ReadAllEvents(thingID)
 	}
-
+	formatStr := "%-34.34s %-24.24s %-22.22s \n"
 	fmt.Println("Values of Thing:", thingID)
-	fmt.Println("Prop Name                          Value                    Last Update")
-	fmt.Println("---------                          ------                   ----------- ")
+	fmt.Printf(formatStr, "Prop Name", "Value", "Last Update")
+	fmt.Printf(formatStr, "---------", "------", "-----------")
 	propKeys := utils.OrderedMapKeys(propValues)
 	for _, propName := range propKeys {
 		tv := propValues[propName]
-		fmt.Printf("%-34.34s %-24.24s %-20.20s \n",
+		fmt.Printf(formatStr,
 			propName,
 			fmt.Sprintf("%.32s", tv.ToString(30)),
 			//utime.Format("02 Jan 2006 15:04:05 -0700"),

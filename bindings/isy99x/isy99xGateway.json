@@ -43,6 +43,7 @@
     "login-name": {},
     "password": {},
 
+    "ntp-time": {},
     "ntp-host": {},
     "ntp-enabled": {},
     "tz-offset": {},

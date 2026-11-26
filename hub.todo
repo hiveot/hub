@@ -16,6 +16,10 @@ Hub Pre-Alpha Release @High:
     ☐ Migrate hiveoview service to HiveKit
     
     ☐ Fix binary sizes too large (v1 sizes were 40-60% of the size)
+    
+    HiveKit improvements:
+        ☐ Migrate authz (hivekit) for per-service RBAC control
+
 
 Javascript Release:
     ☐ Migrate JS wot definitions to HiveKit 
@@ -38,3 +42,35 @@ MQTT Release:
     ☐ Add Python MQTT transport client to hivekit
 
     
+New Bindings/Services (future):
+    ☐ Automation rules that trigger on events or properties
+    ☐ Weather service improvement
+        ☐ Show weather map
+        ☐ Additional weather providers
+    ☐ Notification service
+        ☐ Notify using SMS text
+        ☐ Notify using email text
+        ☐ Notify using voice
+    ☐ IP Camera binding
+        ☐ Periodic Snapshots 
+        ☐ Onvif PTZ support
+        ☐ Audio support
+        ☐ Traffic cam support
+        ☐ Frigate integration
+        ☐ Image recognition
+    ☐ Agent support
+        ☐ Voice control
+        ☐ Notification integration
+    ☐ Protocol bindings
+        ☐ Zigbee binding
+        ☐ Shelley IoT binding
+        ☐ LoRaWAN binding
+    ☐ UI widgets
+        ☐ UI framework for HiveKit 
+        ☐ Various widgets for sensors, graphs ... tbd
+
+
+
+
+
+

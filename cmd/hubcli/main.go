@@ -166,6 +166,7 @@ func main() {
 			directorycli.DiscoListCommand(&env),
 			directorycli.DirectoryListCommand(&r),
 			directorycli.DirectoryRemoveTDCommand(&r),
+			directorycli.DirectoryShowTDCommand(&r),
 
 			//historycli.HistoryLatestCommand(&hc),
 			historycli.LatestValuesCommand(&r),
