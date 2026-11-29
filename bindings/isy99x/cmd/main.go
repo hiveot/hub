@@ -8,6 +8,7 @@ import (
 	"github.com/hiveot/hivekit/go/api"
 	rcdevice_recipe "github.com/hiveot/hivekit/go/factory/recipes/rcdevice"
 	"github.com/hiveot/hivekit/go/utils"
+	"github.com/hiveot/hub/bindings/isy99x"
 	"github.com/hiveot/hub/bindings/isy99x/config"
 	"github.com/hiveot/hub/bindings/isy99x/internal"
 )
@@ -16,9 +17,6 @@ import (
 func main() {
 
 	env := api.NewAppEnvironment("", true)
-	if env.ClientID == "" {
-		env.ClientID = env.AppID
-	}
 	env.Print(1)
 	utils.SetLogging(env.LogLevel, "")
 
@@ -29,7 +27,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	binding, err := internal.NewIsyGateway("isy99x", cfg)
+	thingID := isy99x.Isy99xCellType
+	if env.ClientID != "" {
+		thingID = env.ClientID + ":" + isy99x.Isy99xCellType
+	}
+	binding, err := internal.NewIsyGateway(thingID, cfg)
 	if err != nil {
 		fmt.Println("NewIsyGateway failed: " + err.Error())
 		os.Exit(1)

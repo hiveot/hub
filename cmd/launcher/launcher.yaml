@@ -15,9 +15,10 @@ logLevel: info
 # log launcher output to file (default is true)
 #logtofile: true  #
 
-# runtime binary to launch before the plugins. The runtime binary must reside in the bin directory.
-# comment out if a runtime is already running elsewhere.
-runtime: runtime
+# runtime application binary to launch before the plugins. 
+# The runtime binary must reside in the bin directory.
+# comment out if the main application is already running elsewhere.
+# runtime: runtime
 
 # runtimeWait adds extra wait-time for starting the runtime. On slow systems this might
 # be needed to ensure it is ready to receive connections.
@@ -40,21 +41,24 @@ runtime: runtime
 # automatically restart services when they stop
 #autorestart: false    # enable the auto-restart feature (default is disabled)
 
-# createPluginCred generates plugin credentials, if they don't exist.
+# createPluginCred generates plugin credentials if they don't exist.
 # location is the application certs directory using the name format {plugin}.key and {plugin}.token.
 #createPluginCred: true    (default true)
 
-# provideDiscovery provides the plugin with the discovery URL of the hub directory TD
-# using the 'directoryURL' commandline argument.
+# provideDirectoryURL provides the plugin with the URL of the hub directory TD
+# using the '--dirTD' commandline argument.
 # The plugin can use it to publish its TD.
-#provideDiscovery: true    (default true)
+#provideDirectoryURL: true    (default true)
+
+# provide plugins with the connection URL of the gateway server.
+# this uses the '--serverURL' commandline argument. Default is true.
+#provideServerURL: true    (default true)
 
 
-# Plugins to start in order
+# Plugins to start in order 
 autostart:
 # core services
-# - history              # storage of event history
-#  - zwavejs: zwavejs-cb  # run this plugin as a variant
+#  - history           # storage of event history 
 
 # protocol bindings
 #  - hiveoview         # simple dashboard for viewing in the browser

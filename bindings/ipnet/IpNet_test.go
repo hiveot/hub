@@ -44,7 +44,7 @@ func TestStartStop(t *testing.T) {
 	cfg.PortScan = false
 	cfg.ScanAsRoot = false
 
-	svc := service.NewIpNetBinding(cfg)
+	svc := service.NewIpNetBinding("", cfg)
 	defer svc.Stop()
 	// create and link the consumer
 	co1 := consumer.NewConsumer("TestStartStop", nil, svc)

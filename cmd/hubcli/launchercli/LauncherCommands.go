@@ -5,9 +5,9 @@ import (
 	"fmt"
 
 	"github.com/hiveot/hivekit/go/cells/consumer"
+	launcher_client "github.com/hiveot/hivekit/go/cells/launcher/client"
 	consumer_recipe "github.com/hiveot/hivekit/go/factory/recipes/consumer"
 	"github.com/hiveot/hivekit/go/utils"
-	launcher_client "github.com/hiveot/hub/services/launcher/client"
 	"github.com/urfave/cli/v3"
 )
 

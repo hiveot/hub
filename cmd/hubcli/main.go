@@ -35,7 +35,7 @@ func main() {
 	// var verbose bool
 	var clientID string
 	var certsDir string
-	var dirTDURL string
+	var tddURL string
 	var homeDir string
 	var logLevel string = "warn"
 	var serverURL string
@@ -69,10 +69,10 @@ func main() {
 				Destination: &clientID,
 			},
 			&cli.StringFlag{
-				Name:        "dirTD",
+				Name:        "tddURL",
 				Usage:       "URL where to download the directory TD (default: use DNS-SD discovery)",
-				Value:       dirTDURL,
-				Destination: &dirTDURL,
+				Value:       tddURL,
+				Destination: &tddURL,
 			},
 			&cli.BoolFlag{
 				Name:        "nowrap",
@@ -116,9 +116,15 @@ func main() {
 			// load env after 'home' is set
 			env = api.NewAppEnvironment(homeDir, false)
 			env.ClientID = clientID
-			env.DirTDURL = dirTDURL
-			env.LogLevel = logLevel
-			env.ServerURL = serverURL
+			if tddURL != "" {
+				env.TDDURL = tddURL
+			}
+			if logLevel != "" {
+				env.LogLevel = logLevel
+			}
+			if serverURL != "" {
+				env.ServerURL = serverURL
+			}
 			env.SetRpcTimeout(timeout)
 			utils.SetLogging(env.LogLevel, "")
 			certsDir = env.CertsDir // some commands need a certs dir
@@ -141,6 +147,9 @@ func main() {
 			if err != nil {
 				os.Exit(1)
 			}
+			// serverURL := r.GetServerURL()
+			// fmt.Printf("Connected to server '%s' as '%s'\n",
+			// serverURL, env.ClientID)
 
 			return ctx, nil
 		},
@@ -148,13 +157,14 @@ func main() {
 		// is instantiated in the Before section above, instead of when creating the commands.
 		Commands: []*cli.Command{
 			// these commands work without a server connection
-			certs.ViewCertsCommand(&env),
 			certs.ShowEnvCommand(&env),
+			certs.ViewCertsCommand(&env),
+			certs.CreateClientCertCommand(&r),
 
+			authcli.AuthLoginCommand(&r),
+			authcli.AuthListClientsCommand(&r),
 			authcli.AuthAddUserCommand(&r),
 			authcli.AuthAddServiceCommand(&r, &certsDir),
-			authcli.AuthListClientsCommand(&r),
-			authcli.AuthLoginCommand(&r),
 			authcli.AuthRemoveClientCommand(&r),
 			authcli.AuthSetPasswordCommand(&r),
 			authcli.AuthSetRoleCommand(&r),
@@ -172,9 +182,9 @@ func main() {
 			historycli.LatestValuesCommand(&r),
 			historycli.HistoryListCommand(&r),
 
-			pubsubcli.PubActionCommand(&r),
 			pubsubcli.SubValueChanges(&r),
 			pubsubcli.SubTDCommand(&r),
+			pubsubcli.PubActionCommand(&r),
 		},
 	}
 

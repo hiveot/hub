@@ -9,8 +9,7 @@ import (
 // MakeBindingTD generates a TD document for this binding
 // containing configuration properties, event and action definitions
 func (svc *IPNetBinding) MakeBindingTD() *wot.TD {
-	tdoc := wot.NewTD(svc.config.ThingID, "IPNet binding", vocab.DeviceTypeService)
-	tdoc.ID = svc.GetID()
+	tdoc := wot.NewTD(svc.GetID(), "IPNet binding", vocab.DeviceTypeService)
 	tdoc.SetType(config.IPNetCellType)
 
 	// these are configured through the configuration file.

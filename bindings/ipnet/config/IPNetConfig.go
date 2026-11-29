@@ -4,7 +4,6 @@ const IPNetCellType = "ipnet"
 
 type IPNetConfig struct {
 	// ThingID is this service thingID to publish as. Default is "ipnet"
-	ThingID      string `yaml:"thingID,omitempty" `
 	LogLevel     string `yaml:"logLevel,omitempty"`
 	PollInterval int    `yaml:"pollInterval,omitempty"`
 

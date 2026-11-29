@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 
 	"github.com/hiveot/hivekit/go/api"
@@ -19,15 +20,12 @@ func main() {
 
 	env := api.NewAppEnvironment("", true)
 	env.AppID = "runtime"
-	if env.ClientID == "" {
-		env.ClientID = env.AppID
-	}
 	env.Print(1)
 	utils.SetLogging(env.LogLevel, "")
 
 	hub, f, err := pkg.NewHubRuntime(env)
 	if err != nil {
-		fmt.Println("Runtime startup failed: " + err.Error())
+		slog.Error("Runtime startup failed", "err", err.Error())
 		os.Exit(1)
 	}
 	hub.Start()

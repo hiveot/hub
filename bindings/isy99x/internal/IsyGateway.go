@@ -688,9 +688,9 @@ func (igw *IsyGateway) Stop() {
 // This connects to the gateway and returns an error if the gateway is unreachable.
 // The gateway serviceID is that of the device API 'App' field.
 //
-//	baseID is the ID prefix for all ThingIDs
+//	thingID is the ID prefix for all nested ThingIDs, "" for default
 //	cfg for the gateway device access
-func NewIsyGateway(baseID string, cfg *config.Isy99xConfig) (*IsyGateway, error) {
+func NewIsyGateway(prefix string, cfg *config.Isy99xConfig) (*IsyGateway, error) {
 
 	prodMap, err := LoadProductMapCSV("")
 	_ = err
@@ -700,10 +700,14 @@ func NewIsyGateway(baseID string, cfg *config.Isy99xConfig) (*IsyGateway, error)
 	gwAPI := isy.NewIsyAPI()
 	err = gwAPI.Connect(cfg.IsyAddress, cfg.LoginName, cfg.Password)
 
-	// if err != nil {
-	// 	return nil, err
-	// }
-	thingID := baseID + ":" + gwAPI.GetID()
+	if err != nil {
+		slog.Warn("Connection with owserver gateway failed", "err", err.Error())
+	}
+	baseID := gwAPI.GetID()
+	thingID := isy99x.Isy99xCellType
+	if prefix != "" {
+		thingID = prefix + ":" + isy99x.Isy99xCellType
+	}
 
 	isyGW := &IsyGateway{
 		ExposedThing: thing.NewExposedThing(thingID, nil),

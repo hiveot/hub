@@ -91,7 +91,10 @@ func (svc *LocationStore) Update(loc weather.WeatherLocation) {
 // Location store for weather locations
 func NewLocationStore(storePath string) (*LocationStore, error) {
 	bucketStore, err := kvbtreestore.OpenKVBTreeStore(storePath)
-	locationsBucket := bucketStore.GetBucket(weatherLocationsKey)
+	locationsBucket, err := bucketStore.GetBucket(weatherLocationsKey)
+	if err != nil {
+		return nil, err
+	}
 
 	store := &LocationStore{
 		bucketStore:     bucketStore,

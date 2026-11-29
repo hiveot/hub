@@ -89,10 +89,14 @@ func (sm *WebSessionManager) _addSession(
 	} else {
 		// co := consumer.NewConsumer(cc, nil)
 		// co.SetTimeout(sm.timeout)
-		clientBucket := sm.configStore.GetBucket(clientID)
-
-		cs, err = NewWebClientSession(
-			recipe, cid, r.RemoteAddr, clientBucket, sm.onClose)
+		clientBucket, err := sm.configStore.GetBucket(clientID)
+		if err == nil {
+			cs, err = NewWebClientSession(
+				recipe, cid, r.RemoteAddr, clientBucket, sm.onClose)
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
 	sm.sessions[cs.clcid] = cs
 	nrSessions := len(sm.sessions)

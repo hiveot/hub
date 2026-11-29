@@ -22,9 +22,9 @@ hubcli: .FORCE ## Build Hub CLI
 	go build -o $(BIN_FOLDER)/$@ cmd/$@/main.go
 
 launcher: .FORCE ## Launcher of plugins
-	go build -o $(BIN_FOLDER)/$@ services/$@/cmd/main.go
+	go build -o $(BIN_FOLDER)/$@ cmd/$@/main.go
 	mkdir -p $(DIST_FOLDER)/config
-	cp services/$@/*.yaml $(DIST_FOLDER)/config
+	cp cmd/$@/*.yaml $(DIST_FOLDER)/config
 
 hiveoview: .FORCE ## build the SSR web viewer binding
 	go build -o $(PLUGINS_FOLDER)/$@  services/$@/cmd/main.go
@@ -81,7 +81,7 @@ install:  ## core plugins ## build and install the services
 	mkdir -p $(INSTALL_HOME)/stores
 	cp -af $(BIN_FOLDER)/* $(INSTALL_HOME)/bin
 	cp -af $(PLUGINS_FOLDER)/* $(INSTALL_HOME)/plugins
-	cp -n $(DIST_FOLDER)/config/*.yaml $(INSTALL_HOME)/config/
+	cp --update=none $(DIST_FOLDER)/config/*.yaml $(INSTALL_HOME)/config/
 
 test: runtime services bindings  ## Run tests (stop on first error, don't run parallel)
 	go test -race -failfast -p 1 ./...

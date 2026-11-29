@@ -65,7 +65,10 @@ func HandleCreateCACert(env *api.AppEnvironment, force bool) error {
 	}
 	// the certsservice creates the CA cert and key on start
 	cfg := certs.CertsConfig{}
-	svc, err := certs_service.NewCertsService(env, &cfg)
+	svc, err := certs_service.NewCertsService("", env, &cfg,
+		func(string) string {
+			return api.ClientRoleAdmin
+		})
 	_ = svc
 	if err != nil {
 		return err

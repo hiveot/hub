@@ -231,13 +231,14 @@ func NewOWServerBinding(
 	// Create the adapter for communicating with the OWServer 1-wire device
 	edsAPI := eds.NewEdsAPI(
 		config.OWServerURL, config.OWServerLogin, config.OWServerPassword)
+	titlesBucket, err := store.GetBucket(customTitlesKey)
 
 	// these are from hub configuration
 	svc := &OWServerBinding{
 		ExposedThing: thing.NewExposedThing(bindingID, nil),
 		bindingID:    bindingID, // base for thingIDs
 		config:       config,
-		customTitles: store.GetBucket(customTitlesKey),
+		customTitles: titlesBucket,
 		store:        store,
 		owThings:     make(map[string]*StandardOWThing),
 		// values:       make(map[string]map[string]NodeValueStamp),
@@ -247,5 +248,5 @@ func NewOWServerBinding(
 	}
 
 	var _ owserver.IOWServer = svc // interface check
-	return svc, nil
+	return svc, err
 }

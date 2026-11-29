@@ -30,7 +30,7 @@ func AuthAddUserCommand(r **corecipe.ConsumerRecipe) *cli.Command {
 	return &cli.Command{
 		Name:      "addu",
 		Usage:     "Add user with role and generate a temporary password",
-		ArgsUsage: "<userID>",
+		ArgsUsage: "<userID> [<role>]",
 		Category:  "auth",
 		Flags: []cli.Flag{
 			&cli.StringFlag{
@@ -47,12 +47,15 @@ func AuthAddUserCommand(r **corecipe.ConsumerRecipe) *cli.Command {
 			},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			if cmd.NArg() != 1 {
+			if cmd.NArg() < 1 {
 				cli.ShowSubcommandHelp(cmd)
 				err := fmt.Errorf("expected 1 argument")
 				return err
 			}
 			loginID := cmd.Args().Get(0)
+			if cmd.NArg() == 2 {
+				role = cmd.Args().Get(1)
+			}
 			err := HandleAddUser(*r, loginID, displayName, role)
 			return err
 		},
@@ -200,7 +203,7 @@ func HandleAddService(
 
 	// create/refresh a client certificate
 	certsClient := certs_client.NewCertsClient("", co)
-	x509cert, err := certsClient.CreateClientCert(serviceID, api.ClientRoleService, 0, privKey.Public())
+	x509cert, err := certsClient.CreateClientCert(serviceID, 0, privKey.Public())
 	if err == nil {
 		err = utils.SaveX509Cert(x509cert, certPath)
 	}

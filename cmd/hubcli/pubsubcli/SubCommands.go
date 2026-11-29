@@ -20,8 +20,11 @@ func SubValueChanges(r **consumer_recipe.ConsumerRecipe) *cli.Command {
 	return &cli.Command{
 		Name:      "sub",
 		Usage:     "Subscribe to Thing events and property changes",
-		ArgsUsage: "[<thingID> [<key>]]",
-		Category:  "pubsub",
+		ArgsUsage: "thingID [name]",
+		Description: "Subscribe to events and property update of a Thing." +
+			"\n. thingID of the device to observe. Optional if the serverURL option is used to connect to a gateway." +
+			"\n. name is the optional name of a specific event or property.",
+		Category: "pubsub",
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			thingID := ""
 			key := ""

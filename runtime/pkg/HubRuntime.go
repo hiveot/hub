@@ -5,6 +5,10 @@ import (
 	gatewayrecipe "github.com/hiveot/hivekit/go/factory/recipes/gateway"
 )
 
+// the predefined  administrator and launcher service clientID
+const AdminClientID = "admin"
+const LauncherClientID = "launcher" // must match the ID in launcher app
+
 type HubRuntime struct {
 	*gatewayrecipe.GatewayRecipe
 	f api.ICellFactory
@@ -25,11 +29,20 @@ type HubRuntime struct {
 func NewHubRuntime(env *api.AppEnvironment) (*HubRuntime, api.ICellFactory, error) {
 	// this recipe does most of the work
 	r, f, err := gatewayrecipe.NewGatewayRecipe(env)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	rt := &HubRuntime{
 		GatewayRecipe: r,
-		// r: r,
-		f: f,
+		f:             f,
 	}
+
+	// Create predefined accounts with client cert for the admin and launcher service.
+	_, _, err = r.AddAccount(
+		AdminClientID, "Administrator", api.ClientRoleAdmin, false, true)
+	_, _, err = r.AddAccount(
+		LauncherClientID, "Launcher Service", api.ClientRoleService, false, true)
+
 	return rt, f, err
 }

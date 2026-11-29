@@ -20,7 +20,12 @@ func main() {
 	cfg := config.NewIPNetConfig()
 	_ = env.LoadConfig("ipnet", &cfg)
 
-	binding := service.NewIpNetBinding(cfg)
+	thingID := config.IPNetCellType
+	// if env.ClientID != "" {
+	// 	thingID = env.ClientID + ":" + thingID
+	// }
+
+	binding := service.NewIpNetBinding(thingID, cfg)
 
 	// link it to the RC device recipe that handles connections.
 	r, _, err := rcdevice_recipe.NewRCDeviceRecipe(env, binding)

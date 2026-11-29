@@ -7,7 +7,7 @@ Hub Pre-Alpha Release @High:
     ✔ Migrate launcher to HiveKit @done(26-11-14 21:06)
     ✔ Migrate hubcli to HiveKit @done(26-11-14 21:06)
         ☐ Add the 'ccc' command for creating a client cert  
-        ☐ Add the 'td' command for viewing a detailed TD  
+        ✔ Add the 'td' command for viewing a detailed TD @done(26-11-25 19:52)
         ✔ Add the session start time in user profile @done(26-11-25 14:18)
     ✔ Migrate owserver binding to HiveKit @done(26-11-24 21:07)
     ☐ Migrate isy99x binding to HiveKit @started(26-11-20 21:18)

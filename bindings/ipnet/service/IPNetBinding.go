@@ -66,9 +66,8 @@ func (svc *IPNetBinding) Stop() {
 }
 
 // NewIpNetBinding creates a new binding instance
-func NewIpNetBinding(cfg *config.IPNetConfig) *IPNetBinding {
+func NewIpNetBinding(thingID string, cfg *config.IPNetConfig) *IPNetBinding {
 
-	thingID := cfg.ThingID
 	if thingID == "" {
 		thingID = config.IPNetCellType
 	}
