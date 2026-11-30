@@ -6,8 +6,7 @@ The intent of this binding implementation is to be able to use some basic device
 
 ## Status
 
-This binding is being reworked to use the hivekit IoT framework.
-This binding is a bare bones functional POC that is able to identify the Insteon device and issue basic commands.
+This binding is a simple functional POC that is able to identify the Insteon device and issue basic commands.
 
 Limitations:
 1. only basic configuration

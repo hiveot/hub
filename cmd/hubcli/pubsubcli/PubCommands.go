@@ -24,22 +24,22 @@ func PubActionCommand(r **consumer_recipe.ConsumerRecipe) *cli.Command {
 				cli.ShowSubcommandHelp(cmd)
 				return fmt.Errorf("missing arguments")
 			}
-			dThingID := cmd.Args().First()
+			thingID := cmd.Args().First()
 			action := cmd.Args().Get(1)
 			args := cmd.Args().Get(2)
-			err := HandlePubActions((*r).Consumer, dThingID, action, args)
+			err := HandlePubActions((*r).Consumer, thingID, action, args)
 			return err
 		},
 	}
 }
 
-func HandlePubActions(hc *consumer.Consumer,
-	dThingID string, action string, args string) error {
+func HandlePubActions(co *consumer.Consumer,
+	thingID string, action string, args string) error {
 
 	var reply interface{}
-	err := hc.Rpc(dThingID, action, args, &reply, "")
+	err := co.InvokeAction(thingID, action, args, &reply)
 	if err == nil {
-		fmt.Printf("Successfully published action '%s' to Thing '%s'\n", action, dThingID)
+		fmt.Printf("Successfully published action '%s' to Thing '%s'\n", action, thingID)
 		if reply != nil {
 			fmt.Printf("\n%v\n", reply)
 		}

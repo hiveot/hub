@@ -10,7 +10,7 @@ import (
 
 // NewOWServerGateway creates an instance of the OWServer service
 //
-//	thingID of the server instance or "" for default
+//	thingID of the binding instance or "" for default
 //	storePath is the location to store custom Thing titles. (OWServer doesnt store this)
 //	cfg service configuration
 func NewOWServerGateway(

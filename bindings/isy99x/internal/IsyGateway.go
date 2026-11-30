@@ -187,7 +187,6 @@ func (igw *IsyGateway) CreateIsyThing(node *isy.IsyNode) (IIsyThing, error) {
 	thingID := igw.Node2ThingID(node.Address)
 
 	// determine what device this is using: <category.subcat.description.version>
-	//deviceType, title := determineNodeDeviceType(node.Type)
 	//the category determines the high level device type
 	switch cat {
 	case 0: // general controller, tabletop/remote/touch panel
@@ -215,140 +214,13 @@ func (igw *IsyGateway) CreateIsyThing(node *isy.IsyNode) (IIsyThing, error) {
 	default: // unknown general purpose thing
 		isyThing = NewIsyThing(igw.gwAPI, thingID, node, prodInfo, hwVersion)
 	}
-	// if isyThing != nil {
-	// 	//
-	// 	oldThing, found := igw.isyThings[isyThing.GetID()]
-	// 	if found {
-	// 		// this should never happen
-	// 		slog.Error("AddIsyThing: Thing already exists. Attempting to recover.")
-	// 		oldThing.Stop()
-	// 	}
-
-	// 	igw.mux.Lock()
-	// 	igw.isyThings[isyThing.GetID()] = isyThing
-	// 	igw.mux.Unlock()
-	// }
 	return isyThing, err
-}
-
-// GetIsyThing returns the ISY device Thing with the given ThingID
-// Returns nil of a thing with this ID doesn't exist
-func (igw *IsyGateway) GetIsyThing(thingID string) IIsyThing {
-	igw.mux.RLock()
-	defer igw.mux.RUnlock()
-	it, _ := igw.isyThings[thingID]
-	return it
-}
-
-// GetIsyThingByNodeID returns the ISY device Thing with the given Node address
-// Returns nil if a thing with this address doesn't exist
-func (igw *IsyGateway) GetIsyThingByNodeID(nodeAddr string) IIsyThing {
-	thingID := igw.Node2ThingID(nodeAddr)
-	igw.mux.RLock()
-	defer igw.mux.RUnlock()
-	it, _ := igw.isyThings[thingID]
-	return it
-}
-
-// GetIsyThings returns a list of ISY devices for publishing TD or values as updated in
-// the last call to ReadIsyThings().
-func (igw *IsyGateway) GetIsyThings() []IIsyThing {
-	igw.mux.RLock()
-	defer igw.mux.RUnlock()
-	thingList := make([]IIsyThing, 0, len(igw.isyThings))
-	for _, it := range igw.isyThings {
-		thingList = append(thingList, it)
-	}
-	return thingList
-}
-
-// derive a thingID from a ISY nodeID
-// ISY node IDs have spaces in them, which are not allowed in Thing IDs
-func (igw *IsyGateway) Node2ThingID(nodeAddr string) string {
-	nodeID := strings.ReplaceAll(nodeAddr, " ", "-")
-
-	return igw.baseID + ":" + nodeID
-}
-
-// GetPropValues returns the current or changed property values.
-// onlyChanges only provides changed properties
-// func (t *IsyGatewayThing) GetPropValues(onlyChanges bool) map[string]any {
-// 	state := t.Agent.GetState(t.GetThingID())
-// 	values := state.GetAllProperties()
-// 	// values := t.propValues.GetValues(onlyChanges)
-// 	// TODO: add event values. Currently the TD does not list events.
-// 	return values
-// }
-
-// HandleRequest passes the request to the associated Thing.
-// This distributes the requests to the thing identified in the thingID
-func (igw *IsyGateway) HandleRequest(
-	req *msg.RequestMessage, replyTo msg.ResponseHandler) (err error) {
-
-	// request is either for this gateway or gateway nodes
-	if req.ThingID == igw.GetID() || req.ThingID == isy99x.Isy99xCellType {
-		switch req.Operation {
-		case wot.OpInvokeAction:
-			// FIXME-1: how to determine the output of an action with ISY?
-			// FIXME-2: how to determine an action has completed?
-			// nothing to do
-			err = fmt.Errorf("HandleGatewayRequest: Unknown action '%s'", req.Name)
-		case wot.OpWriteProperty:
-			err = igw.HandleConfigRequest(req, replyTo)
-		default:
-			// handle property read operations
-			err = igw.ExposedThing.HandleRequest(req, replyTo)
-		}
-		return err
-	} else {
-		isyThing := igw.GetIsyThing(req.ThingID)
-		if isyThing == nil {
-			err := fmt.Errorf("HandleRequest: thing '%s' not found", req.ThingID)
-			slog.Warn(err.Error())
-			return err
-		}
-		return isyThing.HandleRequest(req, replyTo)
-	}
-}
-
-// Handle property request for this device
-func (igw *IsyGateway) HandleConfigRequest(
-	req *msg.RequestMessage, replyTo msg.ResponseHandler) (err error) {
-
-	slog.Info("HandleConfigRequest",
-		slog.String("op", req.Operation),
-		slog.String("thingID", req.ThingID),
-		slog.String("name", req.Name),
-		slog.String("senderID", req.SenderID),
-	)
-
-	// FIXME: persist this configuration
-	switch req.Name {
-	case vocab.PropDevicePollinterval:
-		err = fmt.Errorf("HandleConfigRequest: not implemented '%s'", req.Name)
-
-	case vocab.PropNetAddress:
-		igw.config.IsyAddress = req.ToString(0)
-		_ = igw.gwAPI.Connect(igw.config.IsyAddress, igw.config.LoginName, igw.config.Password)
-
-	case "loginName":
-		igw.config.LoginName = req.ToString(0)
-		_ = igw.gwAPI.Connect(igw.config.IsyAddress, igw.config.LoginName, igw.config.Password)
-
-	case "password":
-		igw.config.Password = req.ToString(0)
-		_ = igw.gwAPI.Connect(igw.config.IsyAddress, igw.config.LoginName, igw.config.Password)
-
-	default:
-		err = fmt.Errorf("HandleConfigRequest: Unknown config '%s'", req.Name)
-	}
-	return err
 }
 
 // CreateTD returns the Gateway TD document
 func (igw *IsyGateway) CreateTD() *wot.TD {
 
-	tdoc := wot.NewTD(igw.GetID(), igw.Configuration.DeviceSpecs.Model, vocab.DeviceNetGateway)
+	tdoc := wot.NewTD(igw.GetID(), igw.Configuration.DeviceSpecs.Model, vocab.DeviceGateway)
 	tdoc.Description = igw.Configuration.DeviceSpecs.Make + "-" + igw.Configuration.DeviceSpecs.Model
 
 	//--- connection and polling info
@@ -394,6 +266,8 @@ func (igw *IsyGateway) CreateTD() *wot.TD {
 	tdoc.AddPropertyAsString(vocab.PropDeviceDescription, "Product description", "").
 		SetAtType(vocab.PropDeviceDescription) // ISY 99i 256
 	tdoc.AddPropertyAsString("productID", "Product ID", "") // 1020
+	prop = tdoc.AddPropertyAsString(PropIDDeviceTime, "Time", "Device time").
+		SetAtType(PropIDDeviceTime)
 	prop = tdoc.AddPropertyAsString(PropIDSunrise, "Sunrise", "Current sunrise time").
 		SetAtType(PropIDSunrise)
 	prop = tdoc.AddPropertyAsString(PropIDSunset, "Sunset", "Current sunset time").
@@ -448,6 +322,112 @@ func (igw *IsyGateway) CreateTD() *wot.TD {
 	return tdoc
 }
 
+// GetIsyThing returns the ISY device Thing with the given ThingID
+// Returns nil of a thing with this ID doesn't exist
+func (igw *IsyGateway) GetIsyThing(thingID string) IIsyThing {
+	igw.mux.RLock()
+	defer igw.mux.RUnlock()
+	it, _ := igw.isyThings[thingID]
+	return it
+}
+
+// GetIsyThingByNodeID returns the ISY device Thing with the given Node address
+// Returns nil if a thing with this address doesn't exist
+func (igw *IsyGateway) GetIsyThingByNodeID(nodeAddr string) IIsyThing {
+	thingID := igw.Node2ThingID(nodeAddr)
+	igw.mux.RLock()
+	defer igw.mux.RUnlock()
+	it, _ := igw.isyThings[thingID]
+	return it
+}
+
+// GetIsyThings returns a list of ISY devices for publishing TD or values as updated in
+// the last call to ReadIsyThings().
+func (igw *IsyGateway) GetIsyThings() []IIsyThing {
+	igw.mux.RLock()
+	defer igw.mux.RUnlock()
+	thingList := make([]IIsyThing, 0, len(igw.isyThings))
+	for _, it := range igw.isyThings {
+		thingList = append(thingList, it)
+	}
+	return thingList
+}
+
+// HandleRequest passes the request to the associated Thing.
+// This distributes the requests to the thing identified in the thingID
+func (igw *IsyGateway) HandleRequest(
+	req *msg.RequestMessage, replyTo msg.ResponseHandler) (err error) {
+
+	// request is either for this gateway or gateway nodes
+	if req.ThingID == igw.GetID() || req.ThingID == isy99x.Isy99xCellType {
+		// gateway/binding request
+		switch req.Operation {
+		case wot.OpInvokeAction:
+			// FIXME-1: how to determine the output of an action with ISY?
+			// FIXME-2: how to determine an action has completed?
+			// nothing to do
+			err = fmt.Errorf("HandleGatewayRequest: Unknown action '%s'", req.Name)
+		case wot.OpWriteProperty:
+			err = igw.HandleConfigRequest(req, replyTo)
+		default:
+			// handle property read operations
+			err = igw.ExposedThing.HandleRequest(req, replyTo)
+		}
+		return err
+	} else {
+		// child device request
+		isyThing := igw.GetIsyThing(req.ThingID)
+		if isyThing == nil {
+			err := fmt.Errorf("HandleRequest: thing '%s' not found", req.ThingID)
+			slog.Warn(err.Error())
+			return err
+		}
+		return isyThing.HandleRequest(req, replyTo)
+	}
+}
+
+// Handle property request for this device
+func (igw *IsyGateway) HandleConfigRequest(
+	req *msg.RequestMessage, replyTo msg.ResponseHandler) (err error) {
+
+	slog.Info("HandleConfigRequest",
+		slog.String("op", req.Operation),
+		slog.String("thingID", req.ThingID),
+		slog.String("name", req.Name),
+		slog.String("senderID", req.SenderID),
+	)
+
+	// FIXME: persist this configuration
+	switch req.Name {
+	case vocab.PropDevicePollinterval:
+		err = fmt.Errorf("HandleConfigRequest: not implemented '%s'", req.Name)
+
+	case vocab.PropNetAddress:
+		igw.config.IsyAddress = req.ToString(0)
+		_ = igw.gwAPI.Connect(igw.config.IsyAddress, igw.config.LoginName, igw.config.Password)
+
+	case "loginName":
+		igw.config.LoginName = req.ToString(0)
+		_ = igw.gwAPI.Connect(igw.config.IsyAddress, igw.config.LoginName, igw.config.Password)
+
+	case "password":
+		igw.config.Password = req.ToString(0)
+		_ = igw.gwAPI.Connect(igw.config.IsyAddress, igw.config.LoginName, igw.config.Password)
+
+	default:
+		err = fmt.Errorf("HandleConfigRequest: Unknown config '%s'", req.Name)
+	}
+	return err
+}
+
+// derive a thingID from a ISY nodeID
+// ISY node IDs have spaces in them, which are not allowed in Thing IDs
+func (igw *IsyGateway) Node2ThingID(nodeAddr string) string {
+	nodeID := strings.ReplaceAll(nodeAddr, " ", "-")
+
+	return igw.baseID + ":" + nodeID
+}
+
 //
 //// PubPropValues gets the thing properties and publish them
 //func (svc *IsyGatewayThing) PubPropValues(hc hubclient.IAgent, onlyChanges bool) (err error) {
@@ -479,16 +459,15 @@ func (igw *IsyGateway) ReadIsyThings() error {
 
 				// enable it to publish its notifications
 				it.SetNotificationSink(igw.GetNotificationSink())
-				it.SetRequestSink(igw.GetRequestSink())
 
 				// start it right away
 				it.Start()
 			}
 			if err != nil {
 				slog.Error("Error adding ISY device. Ignored.", "err", err)
-				// } else {
-				// 	// publish the device TD
-				// 	igw.WriteTD(it.MakeTD())
+			} else {
+				// publish the device TD (nodes dont send requests)
+				igw.WriteTD(it.MakeTD())
 			}
 		}
 	}
@@ -522,7 +501,7 @@ func (igw *IsyGateway) RefreshProperties(onlyChanges bool) (err error) {
 
 	props := map[string]any{
 		vocab.PropDeviceMake:            igw.Configuration.DeviceSpecs.Make,
-		vocab.PropDeviceModel:           igw.Configuration.DeviceSpecs.Model,
+		vocab.PropDeviceModel:           igw.Configuration.Platform,
 		vocab.PropDeviceSoftwareVersion: igw.Configuration.AppVersion,
 		vocab.PropNetMAC:                igw.Configuration.Root.ID,
 		vocab.PropDeviceDescription:     igw.Configuration.Product.Description,
@@ -530,8 +509,7 @@ func (igw *IsyGateway) RefreshProperties(onlyChanges bool) (err error) {
 		vocab.PropNetIP4:                igw.Network.Interface.IP,
 		vocab.PropNetPort:               igw.Network.WebServer.HttpPort,
 
-		"productID": igw.Configuration.Product.ID,
-		PropIDDHCP:  strconv.FormatBool(igw.Network.Interface.IsDHCP), // true or false
+		PropIDDHCP: strconv.FormatBool(igw.Network.Interface.IsDHCP), // true or false
 		//pv.SetValue(PropIDLogin, igw.Configuration.LoginName)
 
 		// isy provides NTP stamp in local time, not in GMT!
@@ -542,7 +520,10 @@ func (igw *IsyGateway) RefreshProperties(onlyChanges bool) (err error) {
 		PropIDNTPEnabled: strconv.FormatBool(igw.System.NTPEnabled),
 		PropIDTMZOffset:  strconv.FormatInt(int64(igw.Time.TMZOffset), 10),
 		PropIDDSTEnabled: strconv.FormatBool(igw.Time.DST),
-		PropIDDeviceTime: time.Unix(deviceTime, 0).Format(time.RFC3339),
+	}
+	// time always changes so exclude it when onlyChanges is set
+	if !onlyChanges {
+		props[vocab.PropDeviceTime] = time.Unix(deviceTime, 0).Format(time.RFC3339)
 	}
 	igw.PubProperties(props, onlyChanges)
 
@@ -586,10 +567,11 @@ func (igw *IsyGateway) RefreshStatus() error {
 // Start publishes the gateway TD, its properties and start the heartbeat
 func (igw *IsyGateway) Start() {
 
+	// read the gateway properties for use in the TD
+	igw.RefreshProperties(true)
+
 	// publish the gateway TD
 	tdoc := igw.CreateTD()
-	tdoc.ID = igw.GetID()
-	tdoc.SetType(vocab.DeviceGatewayInsteon)
 	igw.WriteTD(tdoc)
 
 	// Load the available Things
@@ -643,7 +625,7 @@ func (igw *IsyGateway) startHeartbeat() (stopFn func()) {
 		if isConnected && tdCountDown <= 0 {
 			tdoc := igw.CreateTD()
 			tdoc.ID = igw.GetID()
-			tdoc.SetType(wot.AtTypeGateway)
+			tdoc.SetType(vocab.DeviceGateway)
 			igw.WriteTD(tdoc)
 			tdCountDown = igw.config.TDInterval
 			// after publishing the TD, republish all values
@@ -688,9 +670,9 @@ func (igw *IsyGateway) Stop() {
 // This connects to the gateway and returns an error if the gateway is unreachable.
 // The gateway serviceID is that of the device API 'App' field.
 //
-//	thingID is the ID prefix for all nested ThingIDs, "" for default
+//	thingID of the binding instance, "" for default isy99x
 //	cfg for the gateway device access
-func NewIsyGateway(prefix string, cfg *config.Isy99xConfig) (*IsyGateway, error) {
+func NewIsyGateway(thingID string, cfg *config.Isy99xConfig) (*IsyGateway, error) {
 
 	prodMap, err := LoadProductMapCSV("")
 	_ = err
@@ -703,15 +685,14 @@ func NewIsyGateway(prefix string, cfg *config.Isy99xConfig) (*IsyGateway, error)
 	if err != nil {
 		slog.Warn("Connection with isy99x gateway failed", "err", err.Error())
 	}
-	baseID := gwAPI.GetID()
-	thingID := isy99x.Isy99xCellType
-	if prefix != "" {
-		thingID = prefix + ":" + isy99x.Isy99xCellType
+	// baseID := gwAPI.GetID()
+	if thingID == "" {
+		thingID = isy99x.Isy99xCellType
 	}
 
 	isyGW := &IsyGateway{
 		ExposedThing: thing.NewExposedThing(thingID, nil),
-		baseID:       baseID,
+		baseID:       thingID,
 		config:       cfg,
 		prodMap:      prodMap,
 		isyThings:    make(map[string]IIsyThing),

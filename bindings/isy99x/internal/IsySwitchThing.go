@@ -17,20 +17,10 @@ type IsySwitchThing struct {
 	*IsyThing
 }
 
-// RefreshProperties reloads the state of the device and publish changes
-func (it *IsySwitchThing) RefreshProperties(onlyChanges bool) {
-	// TODO: load device
-}
-
-//func (it *IsySwitchThing) HandleConfigRequest(tv *things.ThingMessage) (err error) {
-//	err = it.IsyThing.HandleConfigRequest(tv)
-//	return err
-//}
-
-// HandleActionRequest handles request to execute an action on this device
+// HandleRequest handles request to execute an action on this device
 // actionID string as defined in the action affordance
 // newValue is not used as these actions do not carry a parameter
-func (it *IsySwitchThing) HandleActionRequest(
+func (it *IsySwitchThing) HandleRequest(
 	req *msg.RequestMessage, replyTo msg.ResponseHandler) error {
 
 	var restPath = ""
@@ -38,9 +28,13 @@ func (it *IsySwitchThing) HandleActionRequest(
 	var input bool
 	var output bool
 
+	// base handles read requests
+	if req.Operation != wot.OpInvokeAction && req.Operation != wot.OpWriteProperty {
+		return it.ExposedThing.HandleRequest(req, replyTo)
+	}
+
 	nodeAddr := it.GetNode().Address
 
-	// FIXME: req keys are the raw keys, not @type
 	// supported actions: on, off
 	if req.Name == "ST" {
 		input = utils.DecodeAsBool(req.Input)
@@ -49,10 +43,11 @@ func (it *IsySwitchThing) HandleActionRequest(
 			newValue = "DON"
 		}
 	} else {
-		// unknown req
+		// unknown request
 		newValue = ""
 		err := fmt.Errorf("HandleRequest. Unknown req: %s", req.Name)
-		return err
+		resp := req.CreateErrorResponse(err)
+		replyTo(resp)
 	}
 
 	// Post a new value
@@ -141,7 +136,7 @@ func (it *IsySwitchThing) MakeTD() *wot.TD {
 
 	action := tdoc.AddAction("ST", "Switch on/off", "",
 		&wot.DataSchema{
-			AtType: vocab.ActionSwitchOnOff,
+			AtType: vocab.ActionSwitchSet,
 			Type:   wot.DataTypeBool,
 			Enum:   []interface{}{"on", "off"},
 		})
@@ -157,14 +152,9 @@ func (it *IsySwitchThing) MakeTD() *wot.TD {
 	return tdoc
 }
 
-// Start using the ISY switch.
-//
-// This publishes the Thing TD and its static properties.
-func (it *IsySwitchThing) Start() {
-
-	it.IsyThing.Start()
-
-	// TODO: publish the switch property
+// RefreshProperties reloads the state of the device and publish changes
+func (it *IsySwitchThing) RefreshProperties(onlyChanges bool) {
+	// TODO: load device
 }
 
 // NewIsySwitchThing creates a new instance of an ISY switch.

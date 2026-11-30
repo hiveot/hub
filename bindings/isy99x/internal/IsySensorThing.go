@@ -1,8 +1,6 @@
 package internal
 
 import (
-	"errors"
-
 	"github.com/hiveot/hivekit/go/api/msg"
 	"github.com/hiveot/hivekit/go/api/wot"
 	"github.com/hiveot/hub/bindings/isy99x/internal/isy"
@@ -19,11 +17,11 @@ type IsySensorThing struct {
 // 	return propValues
 // }
 
-func (it *IsySensorThing) HandleConfigRequest(
+func (it *IsySensorThing) HandleRequest(
 	req *msg.RequestMessage, replyTo msg.ResponseHandler) (err error) {
 
-	// TODO: sensor configuration
-	return errors.New("unknown config: " + req.Name)
+	// base handles property queries
+	return it.ExposedThing.HandleRequest(req, replyTo)
 }
 
 // MakeTD returns the TD document representing the node

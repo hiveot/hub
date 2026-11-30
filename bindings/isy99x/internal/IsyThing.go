@@ -2,7 +2,6 @@ package internal
 
 import (
 	"fmt"
-	"log/slog"
 	"strings"
 	"sync"
 
@@ -93,31 +92,34 @@ func (it *IsyThing) GetNode() *isy.IsyNode {
 	return it.node
 }
 
-// HandleActionRequest invokes the action handler of the specialized thing
-func (it *IsyThing) HandleActionRequest(
+// HandleRequest handles configuration and read requests
+func (it *IsyThing) HandleRequest(
 	req *msg.RequestMessage, replyTo msg.ResponseHandler) error {
 
-	err := fmt.Errorf("HandleActionRequest this thing has no actions")
-	return err
-}
+	var output any
+	var err error
 
-// HandleConfigRequest invokes the config handler of the specialized thing
-func (it *IsyThing) HandleConfigRequest(
-	req *msg.RequestMessage, replyTo msg.ResponseHandler) error {
+	switch req.Operation {
+	case wot.OpWriteProperty:
 
-	// The title is the friendly name of the node
-	if req.Name == wot.WoTTitle {
-		newName := req.ToString(0)
-		err := it.isyAPI.Rename(it.node.Address, newName)
-		if err == nil {
-			// TODO: use ISY WebSocket to receive confirmation of change
-			_ = it.HandleValueUpdate(wot.WoTTitle, "", newName)
+		// The title is the friendly name of the node
+		if req.Name == wot.WoTTitle {
+			newName := req.ToString(0)
+			err = it.isyAPI.Rename(it.node.Address, newName)
+			if err == nil {
+				// TODO: use ISY WebSocket to receive confirmation of change
+				_ = it.HandleValueUpdate(wot.WoTTitle, "", newName)
+			}
+		} else {
+			err = fmt.Errorf("HandleRequest unsupported request '%s' for thingID '%s'",
+				req.Name, req.ThingID)
 		}
-		resp := req.CreateResponse(nil, err)
-		return replyTo(resp)
+	default:
+		// base handles read requests
+		return it.ExposedThing.HandleRequest(req, replyTo)
 	}
-	err := fmt.Errorf("HandleConfigRequest not supported for this thing")
-	return err
+	resp := req.CreateResponse(output, err)
+	return replyTo(resp)
 }
 
 // HandleValueUpdate provides an update of the Thing's value.
@@ -177,14 +179,16 @@ func (it *IsyThing) MakeTD() *wot.TD {
 
 // Start using the ISY Thing.
 //
-// This publishes the Thing TD and its static properties.
+// This publishes the Thing static properties.
+// Note that the TD is written by the gateway as devices themselves normally
+// only publish event/prop notifications, not send requests.
 func (it *IsyThing) Start() {
 
-	err := it.WriteTD(it.tdoc)
-	if err != nil {
-		slog.Warn("Start: Publishing ISY Thing TD failed",
-			"ThingID", it.GetID(), "err", err.Error())
-	}
+	// err := it.WriteTD(it.tdoc)
+	// if err != nil {
+	// slog.Warn("Start: Publishing ISY Thing TD failed",
+	// "ThingID", it.GetID(), "err", err.Error())
+	// }
 
 	enabledDisabled := "enabled"
 	if strings.ToLower(it.node.Enabled) != "true" {

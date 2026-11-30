@@ -22,7 +22,7 @@ func ParseOneWireNodes(
 		Name:        xmlNode.XMLName.Local,
 		Description: xmlNode.Description,
 		Attr:        make(map[string]OneWireAttr),
-		//DeviceType:  vocab.DeviceNetGateway,
+		//DeviceType:  vocab.DeviceGateway,
 	}
 	owNodeList = append(owNodeList, &owNode)
 	// todo: find a better place for this

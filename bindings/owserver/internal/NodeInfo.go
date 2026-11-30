@@ -18,7 +18,7 @@ type DeviceFamilyInfo struct {
 var deviceFamilyMap = map[string]DeviceFamilyInfo{
 	"": {
 		Code:        "",
-		DeviceType:  vocab.DeviceNetGateway, // Gateway has no family
+		DeviceType:  vocab.DeviceGateway, // Gateway has no family
 		DeviceName:  "Gateway",
 		Description: "",
 	},
@@ -27,7 +27,7 @@ var deviceFamilyMap = map[string]DeviceFamilyInfo{
 // family to device type. See also: http://owfs.sourceforge.net/simple_family.html
 // Todo: get from config file so it is easy to update
 var deviceTypeMap = map[string]string{
-	"":   vocab.DeviceNetGateway,        // Gateway has no family
+	"":   vocab.DeviceGateway,        // Gateway has no family
 	"01": "serialNumber",                // 2401,2411 (1990A): Silicon Serial Number
 	"02": "securityKey",                 // 1425 (1991): multikey 1153bit secure
 	"04": vocab.DeviceTime,              // 2404 (1994): econoram time chip
@@ -343,7 +343,7 @@ var AttrConfig = map[string]AttrConversion{
 		Title:       "Relay control",
 		Description: "On/off relay control (Relay Function 2)",
 		DataType:    wot.DataTypeInteger, ChangeNotify: 1,
-		VocabType: vocab.ActionSwitchOnOff,
+		VocabType: vocab.ActionSwitchSet,
 		Enum: []wot.DataSchema{
 			{Const: "0", Title: "Off"},
 			{Const: "1", Title: "On"},
