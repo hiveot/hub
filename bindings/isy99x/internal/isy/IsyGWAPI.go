@@ -232,7 +232,7 @@ func (isyAPI *IsyGWAPI) SendRequest(method string, restPath string, body string,
 		slog.Error("IsyGWAPI.SendRequest: Unable to read ISY device", "URL", isyURL, "err", err)
 		return err
 	} else if resp.StatusCode == 401 {
-		msg := fmt.Sprintf("IsyGWAPI.SendRequest: '%s' is Unauthorized", isyAPI.login)
+		msg := fmt.Sprintf("IsyGWAPI.SendRequest: login failed. User '%s' is Unauthorized", isyAPI.login)
 		slog.Warn(msg)
 		err = errors.New(msg)
 		return err

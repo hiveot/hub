@@ -358,8 +358,8 @@ var AttrConfig = map[string]AttrConversion{
 		IsEvent: true, IsProp: true,
 		Title:     "Temperature",
 		VocabType: vocab.PropEnvTemperature,
-		// prevent a lot of events if temperature is on the edge of two values
-		DataType: wot.DataTypeNumber, Precision: 1, ChangeNotify: 0.15,
+		// debounce if temperature is on the edge of two values
+		DataType: wot.DataTypeNumber, Precision: 1, ChangeNotify: 0.12,
 		Unit: vocab.UnitCelcius,
 	},
 	"TemperatureHighAlarmValue": {
@@ -367,7 +367,7 @@ var AttrConfig = map[string]AttrConversion{
 		Title:       "Temperature High Threshold",
 		Description: "High temperature alarm set value",
 		//VocabType: vocab.PropAlarmConfig,
-		DataType: wot.DataTypeNumber, Precision: 1, ChangeNotify: 0.15,
+		DataType: wot.DataTypeNumber, Precision: 1,
 		Unit: vocab.UnitCelcius,
 	},
 	"TemperatureHighAlarmState": {
@@ -381,7 +381,7 @@ var AttrConfig = map[string]AttrConversion{
 		Title:       "Temperature Low Threshold",
 		Description: "Low temperature alarm set value",
 		//VocabType: vocab.PropAlarmConfig,
-		DataType: wot.DataTypeNumber, Precision: 1, ChangeNotify: 0.15,
+		DataType: wot.DataTypeNumber, Precision: 1,
 		Unit: vocab.UnitCelcius,
 	},
 	"TemperatureLowAlarmState": {
@@ -411,28 +411,28 @@ var AttrConfig = map[string]AttrConversion{
 		Title:     "Voltage Channel 1",
 		DataType:  wot.DataTypeNumber,
 		VocabType: vocab.PropElectricVoltage,
-		Unit:      vocab.UnitVolt, Precision: 1, ChangeNotify: 0.15,
+		Unit:      vocab.UnitVolt, Precision: 1, ChangeNotify: 0.11,
 	},
 	"VoltageChannel2": {
 		IsProp:    true,
 		Title:     "Voltage Channel 2",
 		DataType:  wot.DataTypeNumber,
 		VocabType: vocab.PropElectricVoltage,
-		Unit:      vocab.UnitVolt, Precision: 1, ChangeNotify: 0.15,
+		Unit:      vocab.UnitVolt, Precision: 1, ChangeNotify: 0.11,
 	},
 	"VoltageChannel3": {
 		IsProp:    true,
 		Title:     "Voltage Channel 3",
 		DataType:  wot.DataTypeNumber,
 		VocabType: vocab.PropElectricVoltage,
-		Unit:      vocab.UnitVolt, Precision: 1, ChangeNotify: 0.15,
+		Unit:      vocab.UnitVolt, Precision: 1, ChangeNotify: 0.11,
 	},
 	"VoltagePower": {
 		IsProp:    true,
 		Title:     "Voltage powerline",
 		DataType:  wot.DataTypeNumber,
 		VocabType: vocab.PropElectricVoltage,
-		Unit:      vocab.UnitVolt, Precision: 1, ChangeNotify: 0.15,
+		Unit:      vocab.UnitVolt, Precision: 1, ChangeNotify: 0.11,
 	},
 }
 

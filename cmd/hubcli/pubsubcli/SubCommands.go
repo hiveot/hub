@@ -48,8 +48,9 @@ func SubValueChanges(r **consumer_recipe.ConsumerRecipe) *cli.Command {
 func HandleSubEvProp(co *consumer.Consumer, dirCl directory.IDirectoryClient, thingID string, name string) error {
 	fmt.Printf("Subscribing to thingID: '%s', name: '%s'\n\n", thingID, name)
 
-	fmt.Printf("Time             Sender          Title (Thing ID)                    Type          Affordance Name                Value\n")
-	fmt.Printf("---------------  --------------- -----------------------------       ------------- -----------------------------  ---------\n")
+	rowFormat := "%-14.14s %-20.20s %-20.20s %-20.20s %-12.12s %-30.30s %-40.40s\n"
+	fmt.Printf(rowFormat, "Time", "Sender ID", "ThingID", "Title", "Type", "Affordance Name", "Value")
+	fmt.Printf(rowFormat, "----", "---------", "-------", "-----", "----", "---------------", "-----")
 
 	err := co.Subscribe(thingID, name)
 	err = co.ObserveProperty(thingID, name)
@@ -77,10 +78,8 @@ func HandleSubEvProp(co *consumer.Consumer, dirCl directory.IDirectoryClient, th
 		if tdoc != nil {
 			title = tdoc.Title
 		}
-		thingIDTitle := fmt.Sprintf("%s (%s)", title, msg.ThingID)
 
-		fmt.Printf("%-16.16s %-15.15s %-35.35s %-13.13s %-30.30s %-40.40s\n",
-			timeStr, msg.SenderID, thingIDTitle, msg.AffordanceType, msg.Name, valueStr)
+		fmt.Printf(rowFormat, timeStr, msg.SenderID, msg.ThingID, title, msg.AffordanceType, msg.Name, valueStr)
 	})
 	if err != nil {
 		return err

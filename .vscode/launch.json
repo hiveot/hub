@@ -10,7 +10,8 @@
             "request": "launch",
             "mode": "auto",
             "program": "${fileDirname}",
-            "args": ["-clientID", "launcher", "-loglevel", "info", "-home", "~/bin/hiveot", ]
+            "env": {"SERVER_URL":"wss://10.3.3.40:8444/wot/wss", "TIMEOUT":"2m"},
+            "args": ["-clientID", "isy99x", "-loglevel", "info", "-home", "~/bin/hiveot", ]
         },
         {
             "name": "Debug Runtime", 

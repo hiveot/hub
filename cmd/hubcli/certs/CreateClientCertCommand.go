@@ -53,5 +53,7 @@ func HandleCreateClientCert(r *consumer_recipe.ConsumerRecipe, clientID string) 
 	}
 	utils.SaveX509Cert(x509Cert, certPath)
 
+	fmt.Printf("The certificate for '%s' is saved in '%s'", clientID, certPath)
+
 	return err
 }

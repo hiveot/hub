@@ -11,7 +11,7 @@ all: core  bindings    ## Build core services and bindings
 
 # --- Runtime services
 
-core: runtime launcher hubcli hiveoview ## Build runtime, launcher, hubcli and hiveoview
+core: runtime launcher hubcli  ## Build runtime, launcher, hubcli  
 
 runtime: .FORCE ## Build the Hub runtime
 	mkdir -p $(BIN_FOLDER)
@@ -26,14 +26,14 @@ launcher: .FORCE ## Launcher of plugins
 	mkdir -p $(DIST_FOLDER)/config
 	cp cmd/$@/*.yaml $(DIST_FOLDER)/config
 
+# --- protocol bindings
+
+bindings:  ipnet isy99x owserver weather zwavejs hiveoview  ## Build the protocol bindings
+
 hiveoview: .FORCE ## build the SSR web viewer binding
 	go build -o $(PLUGINS_FOLDER)/$@  services/$@/cmd/main.go
 	cp services/$@/config/*.yaml $(DIST_FOLDER)/config
 
-
-# --- protocol bindings
-
-bindings:  ipnet isy99x owserver weather zwavejs   ## Build the protocol bindings
 
 ipnet: .FORCE ## Build the ip network scanner protocol binding
 	go build -o $(PLUGINS_FOLDER)/$@  bindings/$@/cmd/main.go

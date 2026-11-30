@@ -46,6 +46,7 @@ func (svc *OWServerBinding) HandleRequest(
 		// pass it on to the node
 		owThing, _ := svc.GetOWThing(req.ThingID)
 		if owThing == nil {
+			// thing TD wasnt published
 			err := fmt.Errorf("HandleRequest: Thing '%s' is not a known 1-wire device", req.ThingID)
 			slog.Warn(err.Error())
 			return err

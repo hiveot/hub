@@ -701,7 +701,7 @@ func NewIsyGateway(prefix string, cfg *config.Isy99xConfig) (*IsyGateway, error)
 	err = gwAPI.Connect(cfg.IsyAddress, cfg.LoginName, cfg.Password)
 
 	if err != nil {
-		slog.Warn("Connection with owserver gateway failed", "err", err.Error())
+		slog.Warn("Connection with isy99x gateway failed", "err", err.Error())
 	}
 	baseID := gwAPI.GetID()
 	thingID := isy99x.Isy99xCellType

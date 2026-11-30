@@ -108,21 +108,25 @@ func (svc *OWServerBinding) Node2ThingID(node *eds.OneWireNode) string {
 //	ag is the agent connection for receiving requests and sending responses.
 func (svc *OWServerBinding) Start() {
 
-	// publish this binding's properties including its TD
+	// publish this binding TD
 	tdoc := svc.CreateBindingTD()
 	tdoc.ID = svc.GetID()
 	tdoc.SetType(owserver.OWServerCellType)
 	svc.WriteTD(tdoc)
 
+	// publish the binding props
 	props := svc.GetBindingPropValues()
-	svc.PubProperties(props, true)
+	svc.PubProperties(props, false)
 
-	// poll the nodes and publish their things too
-	svc.UpdateThings(true)
-	svc.UpdateThingValues(true)
+	// poll the nodes and publish their TDs and props too.
+	// the heartbeat will publish the nodes and their values
+	// svc.UpdateNodeThings(false)
+	// svc.UpdateNodeValues(false)
 
 	// last, start polling heartbeat
 	svc.stopFn = svc.startHeartBeat()
+	// give the heartbeat time to start
+	time.Sleep(time.Millisecond)
 }
 
 // heartbeat polls the EDS server every X seconds and publishes TD and value updates
@@ -146,7 +150,7 @@ func (svc *OWServerBinding) startHeartBeat() (stopFn func()) {
 			// Since this can take some time, check if client is closed before using it.
 			if tdCountDown <= 0 {
 				// Every TDInterval publish the full TD's
-				svc.UpdateThings(true)
+				svc.UpdateNodeThings(false)
 				tdCountDown = svc.config.TDInterval
 			}
 			// publish changed values or periodically for publishing all values
@@ -155,7 +159,7 @@ func (svc *OWServerBinding) startHeartBeat() (stopFn func()) {
 				republishCountDown = svc.config.RepublishInterval
 				onlyChanges = false
 			}
-			err := svc.UpdateThingValues(onlyChanges)
+			err := svc.UpdateNodeValues(onlyChanges)
 
 			pollCountDown = svc.config.PollInterval
 			// slow down if polling fails
@@ -180,9 +184,58 @@ func (svc *OWServerBinding) Stop() {
 	slog.Info("OWServer binding stopped")
 }
 
-// UpdateThingValues polls the OWServer hub for changed Thing values.
+// UpdateNodeThings polls the OWServer gateway for nodes and updates the list of discovered
+// 1-wire things on the gateway.
+// This writes the TD's of all newly found nodes to the directory. If forceRepublish
+// is set then publish the TDs of all known nodes instead.
+// This returns a list of newly discovered 1-wire devices Things or an error
+// if polling the EDS device failed.
+func (svc *OWServerBinding) UpdateNodeThings(onlyChanges bool) error {
+	// newThings := make([]*StandardOWThing, 0)
+	tdsToPublish := make([]*wot.TD, 0)
+
+	slog.Info("UpdateThings start")
+	nodes, err := svc.edsAPI.PollNodes()
+	if err != nil {
+		return err
+	}
+	svc.mux.Lock()
+	for _, node := range nodes {
+		// This uses gwID:ROMId as the thingID
+		thingID := svc.Node2ThingID(node)
+		owt, found := svc.owThings[thingID]
+		if !found {
+			owt = NewStandardOWThing(thingID, node, svc.edsAPI)
+			// pass thing notifications to this service
+			// things dont send requests
+			owt.SetNotificationSink(svc)
+			svc.owThings[thingID] = owt
+			// newThings = append(newThings, owt)
+
+			tdoc := owt.CreateTD()
+			tdsToPublish = append(tdsToPublish, tdoc)
+		} else if !onlyChanges {
+			tdoc := owt.CreateTD()
+			tdsToPublish = append(tdsToPublish, tdoc)
+		}
+	}
+	svc.mux.Unlock()
+
+	// step 2 publish the TDs
+	for _, tdoc := range tdsToPublish {
+		err = svc.WriteTD(tdoc)
+		if err != nil {
+			slog.Error(err.Error())
+			return err
+		}
+	}
+	slog.Info("UpdateThings complete")
+	return nil
+}
+
+// UpdateNodeValues polls the OWServer hub for changed Thing values.
 // Set 'onlyChanges' to only publish changed values.
-func (svc *OWServerBinding) UpdateThingValues(onlyChanges bool) error {
+func (svc *OWServerBinding) UpdateNodeValues(onlyChanges bool) error {
 
 	nodes, err := svc.edsAPI.PollNodes()
 	if err == nil {
