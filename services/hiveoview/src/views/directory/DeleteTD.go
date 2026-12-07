@@ -6,27 +6,24 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/hiveot/hivekit/go/api/td"
+	"github.com/hiveot/hivekit/go/api/wot"
 	"github.com/hiveot/hivekit/go/utils"
-	digitwin "github.com/hiveot/hub/runtime/digitwin/api"
 	"github.com/hiveot/hub/services/hiveoview/src"
 	"github.com/hiveot/hub/services/hiveoview/src/session"
 	"github.com/hiveot/hub/services/hiveoview/src/views/app"
-	jsoniter "github.com/json-iterator/go"
 )
 
 const RenderConfirmDeleteTDTemplate = "DeleteTD.gohtml"
 
 type ConfirmDeleteTDTemplateData struct {
 	ThingID            string
-	TD                 *td.TD
+	TD                 *wot.TD
 	SubmitDeleteTDPath string
 }
 
 func RenderConfirmDeleteTD(w http.ResponseWriter, r *http.Request) {
 	thingID := chi.URLParam(r, "thingID")
-	td := td.TD{}
-	tdJson := ""
+	var tdoc *wot.TD
 
 	// Read the TD being displayed and its latest values
 	_, sess, err := session.GetSessionFromContext(r)
@@ -36,10 +33,8 @@ func RenderConfirmDeleteTD(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tdJson, err = digitwin.ThingDirectoryRetrieveThing(sess.GetConsumer(), thingID)
-	if err == nil {
-		err = jsoniter.UnmarshalFromString(tdJson, &td)
-	}
+	dirCl := sess.GetDirectory()
+	tdoc, err = dirCl.RetrieveThing(thingID)
 	if err != nil {
 		sess.WriteError(w, err, http.StatusBadRequest)
 		return
@@ -47,7 +42,7 @@ func RenderConfirmDeleteTD(w http.ResponseWriter, r *http.Request) {
 	tdParams := map[string]string{"thingID": thingID}
 	data := ConfirmDeleteTDTemplateData{
 		ThingID:            thingID,
-		TD:                 &td,
+		TD:                 tdoc,
 		SubmitDeleteTDPath: utils.Substitute(src.DeleteThingPath, tdParams),
 	}
 	buff, err := app.RenderAppOrFragment(r, RenderConfirmDeleteTDTemplate, data)
@@ -57,7 +52,7 @@ func RenderConfirmDeleteTD(w http.ResponseWriter, r *http.Request) {
 // SubmitDeleteTD handles removal of a thing TD document
 func SubmitDeleteTD(w http.ResponseWriter, r *http.Request) {
 	thingID := chi.URLParam(r, "thingID")
-	tdi := td.TD{}
+	tdi := wot.TD{}
 
 	// get the hub client connection and read the existing TD
 	_, sess, err := session.GetSessionFromContext(r)
@@ -68,11 +63,12 @@ func SubmitDeleteTD(w http.ResponseWriter, r *http.Request) {
 	}
 
 	slog.Info("Deleting TD", slog.String("thingID", thingID))
-	err = digitwin.ThingDirectoryDeleteThing(sess.GetConsumer(), thingID)
+	dirCl := sess.GetDirectory()
+	err = dirCl.DeleteThing(thingID)
 
 	// reload the cached directory
-	cts := sess.GetConsumedThingsDirectory()
-	_, err = cts.ReadDirectory(true)
+	// cts := sess.GetConsumedThingsDirectory()
+	// tdList, err = dirCl.RetrieveAllThings(0, 1000, true)
 
 	// report the result
 	if err != nil {

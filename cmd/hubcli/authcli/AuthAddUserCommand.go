@@ -1,33 +1,36 @@
 package authcli
 
 import (
+	"context"
+	"crypto"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path"
+	"path/filepath"
 
+	"github.com/hiveot/hivekit/go/api"
+	authn_client "github.com/hiveot/hivekit/go/cells/authn/client"
+	certs_client "github.com/hiveot/hivekit/go/cells/certs/client"
+	corecipe "github.com/hiveot/hivekit/go/factory/recipes/consumer"
 	"github.com/hiveot/hivekit/go/utils"
-	"github.com/hiveot/hub/lib/consumer"
-	"github.com/hiveot/hub/lib/keys"
-	authn "github.com/hiveot/hub/runtime/authn/api"
-	authz "github.com/hiveot/hub/runtime/authz/api"
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 // AuthAddUserCommand adds a user
-func AuthAddUserCommand(hc **consumer.Consumer) *cli.Command {
+func AuthAddUserCommand(r **corecipe.ConsumerRecipe) *cli.Command {
 	displayName := ""
-	var role string = string(authz.ClientRoleViewer)
+	var role string = string(api.ClientRoleViewer)
 	rolesTxt := fmt.Sprintf("[%s, %s, %s, %s]",
-		authz.ClientRoleViewer, authz.ClientRoleOperator,
-		authz.ClientRoleManager, authz.ClientRoleAdmin,
+		api.ClientRoleViewer, api.ClientRoleOperator,
+		api.ClientRoleManager, api.ClientRoleAdmin,
 	)
 
 	return &cli.Command{
 		Name:      "addu",
-		Usage:     "Add a user with role and generate a temporary password",
-		ArgsUsage: "<userID>",
+		Usage:     "Add user with role and generate a temporary password",
+		ArgsUsage: "<userID> [<role>]",
 		Category:  "auth",
 		Flags: []cli.Flag{
 			&cli.StringFlag{
@@ -43,25 +46,29 @@ func AuthAddUserCommand(hc **consumer.Consumer) *cli.Command {
 				Destination: &displayName,
 			},
 		},
-		Action: func(cCtx *cli.Context) error {
-			if cCtx.NArg() != 1 {
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			if cmd.NArg() < 1 {
+				cli.ShowSubcommandHelp(cmd)
 				err := fmt.Errorf("expected 1 argument")
 				return err
 			}
-			loginID := cCtx.Args().Get(0)
-			err := HandleAddUser(*hc, loginID, displayName, role)
+			loginID := cmd.Args().Get(0)
+			if cmd.NArg() == 2 {
+				role = cmd.Args().Get(1)
+			}
+			err := HandleAddUser(*r, loginID, displayName, role)
 			return err
 		},
 	}
 }
 
 // AuthAddServiceCommand adds a service with key and auth token
-func AuthAddServiceCommand(hc **consumer.Consumer, certsDir *string) *cli.Command {
+func AuthAddServiceCommand(r **corecipe.ConsumerRecipe, certsDir *string) *cli.Command {
 	displayName := ""
 
 	return &cli.Command{
 		Name:      "addsvc",
-		Usage:     "Add a service with its key and auth token in the certs folder.",
+		Usage:     "Add a service with a client cert in the certs folder.",
 		ArgsUsage: "<serviceID>",
 		Category:  "auth",
 		Flags: []cli.Flag{
@@ -72,69 +79,54 @@ func AuthAddServiceCommand(hc **consumer.Consumer, certsDir *string) *cli.Comman
 				Destination: &displayName,
 			},
 		},
-		Action: func(cCtx *cli.Context) error {
-			if cCtx.NArg() != 1 {
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			if cmd.NArg() != 1 {
+				cli.ShowSubcommandHelp(cmd)
 				err := fmt.Errorf("expected 1 argument")
 				return err
 			}
-			serviceID := cCtx.Args().First()
-			err := HandleAddService(*hc, serviceID, displayName, *certsDir)
-			return err
-		},
-	}
-}
-
-// AuthListClientsCommand lists user profiles
-func AuthListClientsCommand(hc **consumer.Consumer) *cli.Command {
-	return &cli.Command{
-		Name:     "lu",
-		Usage:    "List users",
-		Category: "auth",
-		Action: func(cCtx *cli.Context) error {
-			if cCtx.NArg() > 0 {
-				err := fmt.Errorf("too many arguments")
-				return err
-			}
-			err := HandleListClients(*hc)
+			serviceID := cmd.Args().First()
+			err := HandleAddService(*r, serviceID, displayName, *certsDir)
 			return err
 		},
 	}
 }
 
 // AuthRemoveClientCommand removes a user
-func AuthRemoveClientCommand(hc **consumer.Consumer) *cli.Command {
+func AuthRemoveClientCommand(r **corecipe.ConsumerRecipe) *cli.Command {
 	return &cli.Command{
 		Name:      "rm",
-		Usage:     "Remove a user or service. (careful, no confirmation)",
+		Usage:     "Remove user. (careful, no confirmation)",
 		ArgsUsage: "<loginID>",
 		Category:  "auth",
-		Action: func(cCtx *cli.Context) error {
-			if cCtx.NArg() != 1 {
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			if cmd.NArg() != 1 {
+				cli.ShowSubcommandHelp(cmd)
 				err := fmt.Errorf("expected 1 arguments")
 				return err
 			}
-			loginID := cCtx.Args().Get(0)
-			err := HandleRemoveClient(*hc, loginID)
+			loginID := cmd.Args().Get(0)
+			err := HandleRemoveClient(*r, loginID)
 			return err
 		},
 	}
 }
 
 // AuthRoleCommand changes a user's role
-func AuthRoleCommand(hc **consumer.Consumer) *cli.Command {
+func AuthRoleCommand(co *api.IConsumer) *cli.Command {
 	return &cli.Command{
 		Name:      "setrole",
 		Usage:     "Set a new role",
 		ArgsUsage: "<clientID> <newrole>",
 		Category:  "auth",
-		Action: func(cCtx *cli.Context) error {
-			if cCtx.NArg() != 2 {
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			if cmd.NArg() != 2 {
 				err := fmt.Errorf("expected 2 arguments")
 				return err
 			}
-			loginID := cCtx.Args().Get(0)
-			newRole := cCtx.Args().Get(1)
-			err := HandleSetRole(*hc, loginID, newRole)
+			loginID := cmd.Args().Get(0)
+			newRole := cmd.Args().Get(1)
+			err := HandleSetRole(*co, loginID, newRole)
 			return err
 		},
 	}
@@ -142,14 +134,25 @@ func AuthRoleCommand(hc **consumer.Consumer) *cli.Command {
 
 // HandleAddUser adds a user and displays a temporary password
 func HandleAddUser(
-	hc *consumer.Consumer, loginID string, displayName string, role string) (err error) {
+	r *corecipe.ConsumerRecipe, loginID string, displayName string, role string) (err error) {
 
+	env := r.GetEnv()
 	newPassword := GeneratePassword(9, true)
+	authnAdmin := authn_client.NewAuthnAdminClient("", r.Consumer)
 
-	err = authn.AdminAddConsumer(hc, loginID, displayName, newPassword)
-	prof, _ := authn.AdminGetClientProfile(hc, loginID)
-	_ = authn.AdminUpdateClientProfile(hc, prof)
-	_ = authz.AdminSetClientRole(hc, loginID, authz.ClientRole(role))
+	token, err := authnAdmin.AddClient(loginID, displayName, api.ClientRoleViewer)
+	if err == nil {
+		err = authnAdmin.SetClientPassword(loginID, newPassword)
+	}
+	if err == nil && token != "" {
+		tokenFile := filepath.Join(env.CertsDir, loginID+api.DefaultTokenFileSuffix)
+		os.Remove(tokenFile)
+		err = os.WriteFile(tokenFile, []byte(token), 0400)
+	}
+
+	// prof, _ := authnAdmin.GetProfile(loginID)
+	// _ = authnAdmin.UpdateClientProfile(prof)
+
 	if err != nil {
 		fmt.Println("Error: " + err.Error())
 	} else if newPassword != "" {
@@ -161,35 +164,34 @@ func HandleAddUser(
 	return err
 }
 
-// HandleAddService adds a service with key and token
+// HandleAddService adds a service with key pair and client certificate
 //
 //	loginID is required
 //	displayName is optional
 //	certsDir with directory to store keys/token
 func HandleAddService(
-	hc *consumer.Consumer, serviceID string, displayName string, certsDir string) (err error) {
-	var kp keys.IHiveKey
-	//TODO: use standardized extensions from launcher
-	keyFile := serviceID + ".key"
+	co api.IConsumer, serviceID string, displayName string, certsDir string) (err error) {
+
+	var privKey crypto.Signer
 
 	// if a key exists, use it
-	keyPath := path.Join(certsDir, keyFile)
+	certPath := path.Join(certsDir, serviceID+api.DefaultCertFileSuffix)
+	keyPath := path.Join(certsDir, serviceID+api.DefaultKeyFileSuffix)
+
 	if _, err = os.Stat(keyPath); errors.Is(err, os.ErrNotExist) {
-		kp = keys.NewEcdsaKey()
-		err = kp.ExportPrivateToFile(keyPath)
-		pubKeyPath := path.Join(certsDir, serviceID+".pub")
-		err = kp.ExportPublicToFile(pubKeyPath)
-		fmt.Printf("New private/public keys written to file '%s'\n", keyPath)
+		privKey = utils.NewEd25519Key()
+		err = utils.SavePrivateKey(privKey, keyPath) // ExportPrivateToFile(keyPath)
+		fmt.Printf("New private key written to file '%s'\n", keyPath)
 	} else {
-		kp = keys.NewEcdsaKey()
-		err = kp.ImportPrivateFromFile(keyPath)
+		privKey, err = utils.LoadPrivateKey(keyPath)
 		fmt.Printf("Private key loaded from file '%s'\n", keyPath)
 	}
 	if err != nil {
 		slog.Error("Failed creating or loading key", "err", err.Error())
 		return
 	}
-	authToken, err := authn.AdminAddService(hc, serviceID, displayName, kp.ExportPrivate())
+	authAdmin := authn_client.NewAuthnAdminClient("", co)
+	authToken, err := authAdmin.AddClient(serviceID, displayName, api.ClientRoleService)
 	_ = authToken
 	if err != nil {
 		slog.Error("Failed adding service",
@@ -199,61 +201,26 @@ func HandleAddService(
 		fmt.Printf("Service '%s' added succesfully\n", serviceID)
 	}
 
-	// service needs an auth token, remove existing
-	//tokenFile := serviceID + ".token"
-	//tokenPath := path.Join(certsDir, tokenFile)
-	//if _, err = os.Stat(tokenPath); errors.Is(err, os.ErrNotExist) {
-	//	authToken, _ := authnAdmin.NewAgentToken(serviceID, 0)
-	//	err = os.WriteFile(tokenPath, []byte(authToken), 0400)
-	//	fmt.Printf("Auth token written to file '%s'\n", tokenPath)
-	//} else {
-	//	fmt.Printf("Token file %s already exists. No changes made.\n", tokenPath)
-	//}
-
+	// create/refresh a client certificate
+	certsClient := certs_client.NewCertsClient("", co)
+	x509cert, err := certsClient.CreateClientCert(serviceID, 0, privKey.Public())
+	if err == nil {
+		err = utils.SaveX509Cert(x509cert, certPath)
+	}
 	if err != nil {
-		fmt.Println("Error: " + err.Error())
+		slog.Error("Failed creating Client cert",
+			"serviceID", serviceID, "err", err.Error())
+	} else {
+		fmt.Printf("Client cert for '%s' created succesfully\n", serviceID)
 	}
-	return err
-}
 
-// HandleListClients shows a list of user profiles
-func HandleListClients(hc *consumer.Consumer) (err error) {
-
-	profileList, err := authn.AdminGetProfiles(hc)
-
-	fmt.Println("Users")
-	fmt.Println("Login ID             Display Name              Role            Modified")
-	fmt.Println("--------             ------------              ----            -------")
-	for _, profile := range profileList {
-		if profile.ClientType == authn.ClientTypeConsumer {
-			role, _ := authz.AdminGetClientRole(hc, profile.ClientID)
-			fmt.Printf("%-20s %-25s %-15s %s\n",
-				profile.ClientID,
-				profile.DisplayName,
-				role,
-				utils.FormatDateTime(profile.Updated, ""),
-			)
-		}
-	}
-	fmt.Println()
-	fmt.Println("Devices/Services")
-	fmt.Println("SenderID             Type            Modified")
-	fmt.Println("--------             ----            -------")
-	for _, profile := range profileList {
-		if profile.ClientType != authn.ClientTypeConsumer {
-			fmt.Printf("%-20s %-15s %s\n",
-				profile.ClientID,
-				profile.ClientType,
-				utils.FormatDateTime(profile.Updated, ""),
-			)
-		}
-	}
 	return err
 }
 
 // HandleRemoveClient removes a user
-func HandleRemoveClient(hc *consumer.Consumer, clientID string) (err error) {
-	err = authn.AdminRemoveClient(hc, clientID)
+func HandleRemoveClient(co api.IConsumer, clientID string) (err error) {
+	authnClient := authn_client.NewAuthnAdminClient("", co)
+	err = authnClient.RemoveClient(clientID)
 
 	if err != nil {
 		fmt.Println("Error: " + err.Error())

@@ -1,32 +1,35 @@
 package authcli
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
 
-	"github.com/hiveot/hub/lib/consumer"
-	authn "github.com/hiveot/hub/runtime/authn/api"
-	"github.com/urfave/cli/v2"
+	"github.com/hiveot/hivekit/go/api"
+	authn_client "github.com/hiveot/hivekit/go/cells/authn/client"
+	corecipe "github.com/hiveot/hivekit/go/factory/recipes/consumer"
+	"github.com/urfave/cli/v3"
 	"golang.org/x/exp/rand"
 )
 
 // AuthSetPasswordCommand sets a client's password
-func AuthSetPasswordCommand(hc **consumer.Consumer) *cli.Command {
+func AuthSetPasswordCommand(r **corecipe.ConsumerRecipe) *cli.Command {
 	return &cli.Command{
 		Name:      "setpass",
-		Usage:     "Set password. (careful, no confirmation)",
+		Usage:     "Change user password. (careful, no confirmation)",
 		ArgsUsage: "<login> <password>",
 		Category:  "auth",
-		Action: func(cCtx *cli.Context) error {
+		Action: func(ctx context.Context, cmd *cli.Command) error {
 			newPassword := ""
-			if cCtx.NArg() != 2 {
+			if cmd.NArg() != 2 {
+				cli.ShowSubcommandHelp(cmd)
 				err := fmt.Errorf("expected 2 arguments")
 				return err
 			}
-			loginID := cCtx.Args().Get(0)
-			newPassword = cCtx.Args().Get(1)
-			err := HandleSetPassword(*hc, loginID, newPassword)
+			loginID := cmd.Args().Get(0)
+			newPassword = cmd.Args().Get(1)
+			err := HandleSetPassword(*r, loginID, newPassword)
 			return err
 		},
 	}
@@ -36,11 +39,12 @@ func AuthSetPasswordCommand(hc **consumer.Consumer) *cli.Command {
 //
 //	loginID is the ID or email of the user
 //	newPassword can be empty to auto-generate a password
-func HandleSetPassword(hc *consumer.Consumer, loginID string, newPassword string) error {
+func HandleSetPassword(co api.IConsumer, loginID string, newPassword string) error {
 	if newPassword == "" {
 		newPassword = GeneratePassword(9, true)
 	}
-	err := authn.AdminSetClientPassword(hc, loginID, newPassword)
+	authnClient := authn_client.NewAuthnAdminClient("", co)
+	err := authnClient.SetClientPassword(loginID, newPassword)
 
 	if err != nil {
 		fmt.Println("Error: " + err.Error())

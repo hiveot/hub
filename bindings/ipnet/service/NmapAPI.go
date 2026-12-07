@@ -6,8 +6,9 @@ package service
 import (
 	"bytes"
 	"encoding/xml"
-	"io/ioutil"
+	"fmt"
 	"log/slog"
+	"os"
 	"os/exec"
 	"time"
 )
@@ -112,9 +113,10 @@ func (nmapAPI *NmapAPI) ParseNmapXML(xmlFile string) ([]*IPDeviceInfo, error) {
 	devices := make([]*IPDeviceInfo, 0)
 
 	// Parse the XML output from nmap
-	xmlResult, err := ioutil.ReadFile(xmlFile)
+	xmlResult, err := os.ReadFile(xmlFile)
 	if err != nil {
-		slog.Error("Error reading tempfile with nmap result in xml", "err", err)
+		err = fmt.Errorf("Error reading tempfile with nmap result in xml: %w", err)
+		slog.Info(err.Error())
 		return nil, err
 	}
 
@@ -122,7 +124,8 @@ func (nmapAPI *NmapAPI) ParseNmapXML(xmlFile string) ([]*IPDeviceInfo, error) {
 	// nmapData, err := gonmap.Parse(xmlResult)
 	err = xml.Unmarshal(xmlResult, &nmapAPI)
 	if err != nil {
-		slog.Error("Error parsing nmap", "err", err)
+		err = fmt.Errorf("Error parsing nmap: %w", err)
+		slog.Info(err.Error())
 		return nil, err
 	}
 

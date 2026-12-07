@@ -1,27 +1,25 @@
 package main
 
 import (
-	"crypto/ed25519"
 	"flag"
+	"fmt"
 	"log/slog"
 	"os"
 	"path"
 	"time"
 
-	"github.com/hiveot/hub/lib/certs"
-	"github.com/hiveot/hub/lib/keys"
-	"github.com/hiveot/hub/lib/logging"
-	"github.com/hiveot/hub/lib/plugin"
-	"github.com/hiveot/hub/runtime"
+	"github.com/hiveot/hivekit/go/api"
+	rcdevice_recipe "github.com/hiveot/hivekit/go/factory/recipes/rcdevice"
 	"github.com/hiveot/hub/services/hiveoview/config"
 	"github.com/hiveot/hub/services/hiveoview/src/service"
 )
 
 const defaultServerPort = 8443
-const serverCertFile = runtime.DefaultServerCertFile
+
+// const serverCertFile = api.DefaultServerCertFile
 
 // FYI, not all browsers support certificates with ed25519 keys, so this file contains a ecdsa key
-const serverKeyFile = runtime.DefaultServerKeyFile
+// const serverKeyFile = api.DefaultServerKeyFile
 const TemplateRootPath = "services/hiveoview/src"
 
 // hiveoview will use the 'hubKey.pem' key and hubCert.pem for the server cert
@@ -39,57 +37,68 @@ const TemplateRootPath = "services/hiveoview/src"
 // By default the templates are embedded. For development it can be useful to reload
 // the templates for each request. Use the --extfs flag for this.
 func main() {
-	var signingKey ed25519.PrivateKey
+	// var signingKey crypto.PrivateKey
 	serverPort := defaultServerPort
 	extfs := false
 
 	flag.IntVar(&serverPort, "defaultServerPort", serverPort, "Webserver listening defaultServerPort")
 	flag.BoolVar(&extfs, "extfs", extfs, "Use external gohtml filesystem")
-	env := plugin.GetAppEnvironment("", true)
-	env.LogLevel = "info"
-	logging.SetLogging(env.LogLevel, "")
+	env := api.NewAppEnvironment("", true)
 
 	// this config will be replaced with hiveoview Thing config
 	cfg := config.NewHiveoviewConfig(serverPort)
-	_ = env.LoadConfig(&cfg)
-	// each app instance has its own storage directory
-	storageDir := path.Join(env.StoresDir, env.ClientID)
-
-	//storeDir := path.Join(env.StoresDir, "hiveoview")
-	//err := os.MkdirAll(storeDir, 0700)
-	//if err != nil {
-	//	slog.Error("Unable to create session store", "err", err.Error())
-	//	panic(err.Error())
-	//}
-	// serve the hiveoview web pages
-	keyData, err := os.ReadFile(env.KeyFile)
-	if err == nil {
-		k := keys.NewEd25519Key()
-		err = k.ImportPrivate(string(keyData))
-		signingKey = k.PrivateKey().(ed25519.PrivateKey)
-		//signingKey, err = jwt.ParseECPrivateKeyFromPEM(keyData)
+	_ = env.LoadConfig(env.ClientID, &cfg)
+	storageDir := env.GetStorageDir(env.ClientID)
+	err := env.CreateDir(storageDir, 0700)
+	if err != nil {
+		slog.Error("Unable to create session store", "err", err.Error())
+		os.Exit(1)
 	}
+
+	// create a hub connection for this service
+	// this performs discovery and obtains a directory TDD, and connects to
+	// the server using either env.ServerURL or the directory URL.
+	r, f, err := rcdevice_recipe.NewRCDeviceRecipe(env, nil)
+	_ = f
+	if err != nil {
+		fmt.Println("Startup failed: " + err.Error())
+		os.Exit(1)
+	}
+
+	// TLS Cert to serve the hiveoview web pages
+	// Its private key is used to sign the cookies.
+	serverCert, err := env.GetServerCert("")
+	if err != nil {
+		slog.Error("Unable to load server certificate: " + err.Error())
+		return
+	}
+
 	// development only, serve files and parse templates from filesystem
 	rootPath := ""
 	if extfs {
 		cwd, _ := os.Getwd()
 		rootPath = path.Join(cwd, TemplateRootPath)
 	}
-	// A server certificate is needed in the certs directory
-	serverCertPath := path.Join(env.CertsDir, serverCertFile)
-	serverKeyPath := path.Join(env.CertsDir, serverKeyFile)
-	serverCert, err := certs.LoadTLSCertFromPEM(serverCertPath, serverKeyPath)
+	// FIXME: currently timeout is set to 20 sec to allow slow requests to complete.
+	// However these requests should handle multiple async updates instead.
+	// for example zwavejs refresh device info can take up to 20sec
 	if err != nil {
 		slog.Error("Unable to load server certificate: " + err.Error())
 		return
 	}
-	// FIXME: currently timeout is set to 20 sec to allow slow requests to complete.
-	// However these requests should handle multiple async updates instead.
-	// for example zwavejs refresh device info can take up to 20sec
-	svc := service.NewHiveovService(
-		cfg.ServerPort, false, signingKey, rootPath, serverCert, env.CaCert,
-		time.Second*20, storageDir)
 
-	// StartPlugin will connect to the hub and wait for a signal to end.
-	plugin.StartPlugin(svc, env.ClientID, env.CertsDir, env.ServerURL)
+	// The client's URL is used to connect by all sessions.
+	hubURL := r.GetClient().GetConnectURL()
+	env.ServerURL = hubURL
+	svc, err := service.NewHiveovService(env,
+		cfg.ServerPort, false, rootPath, serverCert, env.GetRootCAs(),
+		time.Second*20, storageDir)
+	r.SetRequestSink(svc)
+	svc.SetNotificationSink(r)
+
+	if err != nil {
+		fmt.Println("Startup failed: " + err.Error())
+		os.Exit(1)
+	}
+	r.Run()
 }

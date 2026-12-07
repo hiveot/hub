@@ -1,21 +1,18 @@
 package service
 
 import (
-	"fmt"
 	"log/slog"
 	"time"
 
+	"github.com/hiveot/hivekit/go/cells/thing"
+	"github.com/hiveot/hivekit/go/utils"
 	"github.com/hiveot/hub/bindings/ipnet/config"
-	"github.com/hiveot/hub/lib/agent"
-	"github.com/hiveot/hub/lib/logging"
-	"github.com/hiveot/hub/lib/messaging"
-	"github.com/hiveot/hub/lib/plugin"
 )
 
 type IPNetBinding struct {
+	*thing.ExposedThing
+
 	config *config.IPNetConfig
-	// Hub connection
-	ag *agent.Agent
 
 	// discovered devices
 	devicesMap      map[string]*IPDeviceInfo
@@ -23,48 +20,37 @@ type IPNetBinding struct {
 }
 
 // ActionHandler handle action requests
-func (svc *IPNetBinding) ActionHandler(req *messaging.RequestMessage,
-	_ messaging.IConnection) (resp *messaging.ResponseMessage) {
+// func (svc *IPNetBinding) HandleRequest(req *msg.RequestMessage, replyTo msg.ResponseHandler) (err error) {
 
-	resp = req.CreateResponse(nil, fmt.Errorf("unknown action '%s'", req.Name))
-	slog.Warn(resp.Error.String())
-	return resp
-}
+// 	resp = req.CreateResponse(nil, fmt.Errorf("unknown action '%s'", req.Name))
+// 	slog.Warn(resp.Error.String())
+// 	return resp
+// }
 
 // Start the binding
-func (svc *IPNetBinding) Start(ag *agent.Agent) (err error) {
+func (svc *IPNetBinding) Start() {
 	if svc.config.LogLevel != "" {
-		logging.SetLogging(svc.config.LogLevel, "")
+		utils.SetLogging(svc.config.LogLevel, "")
 	}
 	slog.Info("Starting the IpNet binding", "logLevel", svc.config.LogLevel)
 
-	svc.ag = ag
-
-	// register the action handler
-	svc.ag.SetRequestHandler(svc.ActionHandler)
-
 	// publish this binding's TD document
-	err = svc.PubBindingTD()
-	if err != nil {
-		slog.Error("failed publishing service TD. Continuing...",
-			slog.String("err", err.Error()))
-	} else {
-		svc.PubBindingProps()
-	}
+	tdoc := svc.MakeBindingTD()
+	svc.WriteTD(tdoc)
+
+	svc.PubBindingProps(false)
 
 	// start polling in the background
 	svc.stopHeartbeatFn = svc.startHeartbeat()
 
-	slog.Info("ipnet started")
-
-	return err
+	// slog.Info("ipnet started")
 }
 
-// heartbeat polls the gateway device every X seconds and publishes updates
+// heartbeat polls the network every X seconds and publishes updates.
 // This returns a stop function that ends the loop
 func (svc *IPNetBinding) startHeartbeat() (stopFn func()) {
 	interval := time.Duration(svc.config.PollInterval) * time.Second
-	stopFn = plugin.StartHeartbeat(interval, func() {
+	stopFn = utils.StartHeartbeat(interval, func() {
 		svc.Poll()
 	})
 	return stopFn
@@ -80,11 +66,15 @@ func (svc *IPNetBinding) Stop() {
 }
 
 // NewIpNetBinding creates a new binding instance
-func NewIpNetBinding(cfg *config.IPNetConfig) *IPNetBinding {
+func NewIpNetBinding(thingID string, cfg *config.IPNetConfig) *IPNetBinding {
 
+	if thingID == "" {
+		thingID = config.IPNetCellType
+	}
 	svc := &IPNetBinding{
-		config:     cfg,
-		devicesMap: make(map[string]*IPDeviceInfo),
+		ExposedThing: thing.NewExposedThing(thingID, nil),
+		config:       cfg,
+		devicesMap:   make(map[string]*IPDeviceInfo),
 	}
 	return svc
 }

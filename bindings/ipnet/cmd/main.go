@@ -1,17 +1,37 @@
 package main
 
 import (
+	"fmt"
+	"os"
+
+	"github.com/hiveot/hivekit/go/api"
+	rcdevice_recipe "github.com/hiveot/hivekit/go/factory/recipes/rcdevice"
+
 	"github.com/hiveot/hub/bindings/ipnet/config"
 	"github.com/hiveot/hub/bindings/ipnet/service"
-	"github.com/hiveot/hub/lib/plugin"
 )
 
 // Run the ipnet service binding
 func main() {
-	env := plugin.GetAppEnvironment("", true)
-	cfg := config.NewIPNetConfig()
-	_ = env.LoadConfig(&cfg)
-	svc := service.NewIpNetBinding(cfg)
 
-	plugin.StartPlugin(svc, env.ClientID, env.CertsDir, env.ServerURL)
+	// use the rcdevice recipe and link the binding ExposedThing
+	env := api.NewAppEnvironment("", true)
+
+	cfg := config.NewIPNetConfig()
+	_ = env.LoadConfig("ipnet", &cfg)
+
+	thingID := config.IPNetCellType
+	// if env.ClientID != "" {
+	// 	thingID = env.ClientID + ":" + thingID
+	// }
+
+	binding := service.NewIpNetBinding(thingID, cfg)
+
+	// link it to the RC device recipe that handles connections.
+	r, _, err := rcdevice_recipe.NewRCDeviceRecipe(env, binding)
+	if err != nil {
+		fmt.Println("IPNet startup failed: " + err.Error())
+		os.Exit(1)
+	}
+	r.Run()
 }

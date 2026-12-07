@@ -1,12 +1,14 @@
 package historycli
 
 import (
+	"context"
 	"fmt"
 
+	"github.com/hiveot/hivekit/go/cells/consumer"
+	history_client "github.com/hiveot/hivekit/go/cells/history/client"
+	consumer_recipe "github.com/hiveot/hivekit/go/factory/recipes/consumer"
 	"github.com/hiveot/hivekit/go/utils"
-	"github.com/hiveot/hub/lib/consumer"
-	"github.com/hiveot/hub/services/history/historyclient"
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 //func HistoryInfoCommand(ctx context.Context, runFolder *string) *cli.Command {
@@ -15,8 +17,8 @@ import (
 //		Usage:    "Show history store info",
 //		Category: "history",
 //		//ArgsUsage: "(no args)",
-//		Action: func(cCtx *cli.Context) error {
-//			if cCtx.NArg() != 0 {
+//		Action: func(ctx context.Context, cmd *cli.Command) error {
+//			if cmd.NArg() != 0 {
 //				return fmt.Errorf("no arguments expected")
 //			}
 //			err := HandleHistoryInfo(ctx, *runFolder)
@@ -25,7 +27,7 @@ import (
 //	}
 //}
 
-func HistoryListCommand(hc **consumer.Consumer) *cli.Command {
+func HistoryListCommand(r **consumer_recipe.ConsumerRecipe) *cli.Command {
 	limit := 100
 	return &cli.Command{
 		Name:      "hev",
@@ -40,35 +42,42 @@ func HistoryListCommand(hc **consumer.Consumer) *cli.Command {
 				Destination: &limit,
 			},
 		},
-		Action: func(cCtx *cli.Context) error {
-			if cCtx.NArg() < 1 {
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			if cmd.NArg() < 1 {
+				cli.ShowSubcommandHelp(cmd)
 				return fmt.Errorf("thingID expected")
 			}
 			key := ""
-			if cCtx.NArg() == 2 {
-				key = cCtx.Args().Get(1)
+			if cmd.NArg() == 2 {
+				key = cmd.Args().Get(1)
 			}
-			err := HandleListEvents(*hc, cCtx.Args().First(), key, limit)
+			err := HandleListEvents((*r).Consumer, cmd.Args().First(), key, limit)
 			return err
 		},
 	}
 }
 
-//func HistoryLatestCommand(hc *hubclient.IConsumer) *cli.Command {
-//	return &cli.Command{
-//		Name:      "hla",
-//		Usage:     "History latest values of a things",
-//		ArgsUsage: "<pubID> <thingID>",
-//		Category:  "history",
-//		Action: func(cCtx *cli.Context) error {
-//			if cCtx.NArg() != 2 {
-//				return fmt.Errorf("publisherID and thingID expected")
-//			}
-//			err := HandleListLatestEvents(*hc, cCtx.Args().First(), cCtx.Args().Get(1))
-//			return err
-//		},
-//	}
-//}
+// func LatestValuesCommand(r **consumer_recipe.ConsumerRecipe) *cli.Command {
+// 	return &cli.Command{
+// 		Name:      "latest",
+// 		Usage:     "Show the latest values of a thing",
+// 		ArgsUsage: "<thingID> [affordanceName]",
+// 		Category:  "history",
+// 		Action: func(ctx context.Context, cmd *cli.Command) error {
+// 			if cmd.NArg() < 1 {
+// 				cli.ShowSubcommandHelp(cmd)
+// 				return fmt.Errorf("thingID and optional name expected")
+// 			}
+// 			thingID := cmd.Args().First()
+// 			name := ""
+// 			if cmd.NArg() >= 2 {
+// 				name = cmd.Args().Get(1)
+// 			}
+// 			err := HandleLatestValues(*r, thingID, name)
+// 			return err
+// 		},
+// 	}
+// }
 
 //func HistoryRetainCommand(hc **hubclient.HubClient) *cli.Command {
 //	return &cli.Command{
@@ -76,8 +85,8 @@ func HistoryListCommand(hc **consumer.Consumer) *cli.Command {
 //		Usage: "Show history retained events",
 //		//ArgsUsage: "(no args)",
 //		Category: "history",
-//		Action: func(cCtx *cli.Context) error {
-//			if cCtx.NArg() != 0 {
+//		Action: func(ctx context.Context, cmd *cli.Command) error {
+//			if cmd.NArg() != 0 {
 //				return fmt.Errorf("no arguments expected")
 //			}
 //			err := HandleListRetainedEvents(*hc)
@@ -110,13 +119,13 @@ func HistoryListCommand(hc **consumer.Consumer) *cli.Command {
 //}
 
 // HandleListEvents lists the history content
-func HandleListEvents(hc *consumer.Consumer, dThingID string, name string, limit int) error {
+func HandleListEvents(co *consumer.Consumer, dThingID string, name string, limit int) error {
 	// FIXME: hc has a bootstrap algo to read the needed TD
 	//histTD := hc.GetTD(historyapi.ReadHistoryServiceID)
-	//f := histTD.GetForm(td.OpInvokeAction)
-	rd := historyclient.NewReadHistoryClient(hc)
+	//f := histTD.GetForm(wot.OpInvokeAction)
+	hc := history_client.NewReadHistoryClient(co)
 
-	cursor, releaseFn, err := rd.GetCursor(dThingID, name)
+	cursor, releaseFn, err := hc.CreateCursor(dThingID, name)
 	defer releaseFn()
 	if err != nil {
 		return err
@@ -124,15 +133,15 @@ func HandleListEvents(hc *consumer.Consumer, dThingID string, name string, limit
 	fmt.Println("ThingID                        Timestamp                      Event                Value (truncated)")
 	fmt.Println("-----------                    ---------                      -----                ---------------- ")
 	count := 0
-	for tv, valid, err := cursor.Last(); err == nil && valid && count < limit; tv, valid, err = cursor.Prev() {
+	for notif, valid, err := hc.Last(cursor); err == nil && valid && count < limit; notif, valid, err = hc.Prev(cursor) {
 
 		count++
-		value := utils.DecodeAsString(tv.Data, 30)
-		updated := utils.FormatDateTime(tv.Timestamp)
+		value := utils.DecodeAsString(notif.Data, 30)
+		updated := utils.FormatDateTime(notif.Timestamp)
 		fmt.Printf("%-30s %-30s %-20.20s %-30s\n",
-			tv.ThingID,
+			notif.ThingID,
 			updated,
-			tv.Name,
+			notif.Name,
 			value,
 		)
 	}
@@ -177,7 +186,7 @@ func HandleListEvents(hc *consumer.Consumer, dThingID string, name string, limit
 
 //func HandleListLatestEvents(
 //	hc hubclient.IConsumer, agentID string, thingID string) error {
-//	rd := historyclient.NewReadHistoryClient(hc)
+//	rd := historypkg.NewReadHistoryClient(hc)
 //
 //	props, err := rd.GetLatest(agentID, thingID, nil)
 //

@@ -9,12 +9,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hiveot/hivekit/go/api/td"
+	"github.com/hiveot/hivekit/go/api"
+	"github.com/hiveot/hivekit/go/api/msg"
+	"github.com/hiveot/hivekit/go/api/wot"
+	"github.com/hiveot/hivekit/go/cells/bucketstore"
+	"github.com/hiveot/hivekit/go/cells/consumer"
+	"github.com/hiveot/hivekit/go/cells/directory"
 	"github.com/hiveot/hivekit/go/utils"
-	"github.com/hiveot/hub/lib/buckets"
-	"github.com/hiveot/hub/lib/consumedthing"
-	"github.com/hiveot/hub/lib/consumer"
-	"github.com/hiveot/hub/lib/messaging"
 )
 
 type NotifyType string
@@ -40,47 +41,53 @@ type SSEEvent struct {
 // DefaultExpiryHours TODO: set default expiry in config
 const DefaultExpiryHours = 72
 
-// WebClientSession manages the connection and state of a web client session.
+// WebClientSession manages the connection and state of a web client session
+// and link it to the hub.
 //
-//		cause?: When webserver restarts all sessions are cleared. Then sse
-//		eventlistener reconnects, using a new sessionID while the browser still
-//		uses the old one in sending requests???
-//	     how can 2 session ids exist from the same browser tab
+// This uses a custom SessionRecipe which has a hub connection, a directory client
+// with cache for reading a TD, and a value cache for reading values.
 type WebClientSession struct {
-	// ID of this session
-	//sessionID string
-	cid string // connection-id as provided by the client
+	// This is a consumer representing the web client on the hub
+	co *consumer.Consumer
 
-	// the connection ID of this client for correlating requests
+	// The client connection to the hub used by this session
+	// cc api.ITransportClient
+
+	// connection-id as provided by the client
+	cid string
+
+	// the clientID+cidf this client for correlating requests
 	clcid string
 
 	// clientID of the authenticated client
 	clientID string
 
-	// Client session data, loaded from the state service
+	// Client session data
 	clientData *SessionData
+
 	// the error is used to retry loading if the client state is requested
 	clientStateError error
 
-	// The consumer connection of this session
-	co *consumer.Consumer
-
 	// Holder of consumed things for this session
-	ctDir *consumedthing.ConsumedThingsDirectory
+	// ctDir *consumedthing.ConsumedThingsDirectory
+
+	// The directory client with TD cache
+	// dirClient directory.IDirectoryClient
 
 	// flag, this session is active and can be used to send messages to
 	// the hub. If sseChan is set then the return channel is active too.
 	isActive atomic.Bool
 
-	// SenderID is the login ID of the user
-	//clientID string
 	// RemoteAddr of the user
 	remoteAddr string
+
+	// The recipe for communicating with the hub
+	recipe *SessionRecipe
 
 	lastActivity time.Time
 	//lastError    error
 
-	// The associated consumer client for pub/sub
+	// The consumer client for talking to the hub
 	//co *consumer.Consumer
 
 	// session mutex for updating sse and activity
@@ -97,10 +104,10 @@ type WebClientSession struct {
 
 // Consume is short for consumedThingSession.Consume()
 // This returns nil with an error if the thing TD cannot be found
-func (sess *WebClientSession) Consume(
-	thingID string) (ct *consumedthing.ConsumedThing, err error) {
-	return sess.ctDir.Consume(thingID)
-}
+// func (sess *WebClientSession) Consume(
+// 	thingID string) (ct *consumer.ConsumedThing, err error) {
+// 	return sess.ctDir.Consume(thingID)
+// }
 
 // GetClientID returns the ID of this session's client
 func (sess *WebClientSession) GetClientID() string {
@@ -122,9 +129,46 @@ func (sess *WebClientSession) GetClientData() *SessionData {
 	return sess.clientData
 }
 
-// GetConsumer returns the hub client connection for use in pub/sub
+// GetConsumer returns the Thing consumer
 func (sess *WebClientSession) GetConsumer() *consumer.Consumer {
 	return sess.co
+}
+
+// GetConsumedThing returns the consumed thing.
+// This loads it from a cache or creates a new one if not found.
+func (sess *WebClientSession) GetConsumedThing(thingID string) (*consumer.ConsumedThing, error) {
+	tdoc, err := sess.GetTD(thingID)
+	if err != nil {
+		return nil, err
+	}
+	ct, err := sess.co.Consume(tdoc)
+	return ct, err
+}
+
+// GetDirectory returns the session directory of known things
+func (sess *WebClientSession) GetDirectory() directory.IDirectoryClient {
+	return sess.recipe.GetDirectory()
+}
+
+// GetOutput returns the interaction output of a thing value
+// This gets the consumed thing from the session consumer and asks it for
+// the interaction output.
+func (sess *WebClientSession) GetOutput(
+	thingID string, affType msg.AffordanceType, name string) *consumer.InteractionOutput {
+
+	ct, err := sess.GetConsumedThing(thingID)
+	if err != nil {
+		return nil
+	}
+	iout := ct.GetIOutput(affType, name)
+	return iout
+}
+
+// GetTD returns the TD using the directory
+func (sess *WebClientSession) GetTD(thingID string) (*wot.TD, error) {
+	dirCl := sess.GetDirectory()
+	tdoc, err := dirCl.GetTD(thingID)
+	return tdoc, err
 }
 
 // GetLastError returns the most recent error, if any
@@ -132,10 +176,15 @@ func (sess *WebClientSession) GetLastError() error {
 	return sess.clientStateError
 }
 
-// GetConsumedThingsDirectory returns the directory of consumed things of this client
-func (sess *WebClientSession) GetConsumedThingsDirectory() *consumedthing.ConsumedThingsDirectory {
-	return sess.ctDir
+// GetRecipe returns the recipe for communication with the hub
+func (sess *WebClientSession) GetRecipe() *SessionRecipe {
+	return sess.recipe
 }
+
+// GetConsumedThingsDirectory returns the directory of consumed things of this client
+// func (sess *WebClientSession) GetConsumedThingsDirectory() *consumer.ConsumedThingsDirectory {
+// 	return sess.ctDir
+// }
 
 // GetViewModel returns the hiveoview view model of this client
 //func (sess *WebClientSession) GetViewModel() *ClientViewModel {
@@ -181,7 +230,7 @@ func (sess *WebClientSession) HandleWebConnectionClosed() {
 	if sess.sseChan == nil {
 		// disconnect from the hub. This will call back into 'HandleHubConnectionClosed'
 		// which will end the session.
-		sess.co.Disconnect()
+		sess.recipe.Stop()
 	}
 	sess.mux.RUnlock()
 	//}()
@@ -233,7 +282,9 @@ func (sess *WebClientSession) IsActive() bool {
 
 // IsConnected returns the 'connected' status of hub connection
 func (sess *WebClientSession) IsConnected() bool {
-	return sess.co.IsConnected()
+	isConnected := sess.recipe.IsConnected()
+
+	return isConnected
 }
 
 func (sess *WebClientSession) Logout() {
@@ -241,7 +292,8 @@ func (sess *WebClientSession) Logout() {
 	panic("TODO")
 }
 
-// NewSseChan creates a new SSE return channel.
+// NewSseChan creates a new SSE return channel to send notifications to the UI.
+//
 // Intended for use by the sse connection handler.
 func (sess *WebClientSession) NewSseChan() chan SSEEvent {
 	slog.Debug("NewSseChan", "clientID", sess.GetClientID(),
@@ -268,31 +320,34 @@ func (sess *WebClientSession) NewSseChan() chan SSEEvent {
 }
 
 // onHubConnectionChange is invoked on hub client disconnect/reconnect
-func (sess *WebClientSession) onHubConnectionChange(connected bool, err error, c messaging.IConnection) {
+// func (sess *WebClientSession) onHubConnectionChange(connected bool, err error, c api.IConnection) {
+func (sess *WebClientSession) onHubConnectionChange(
+	newStatus api.ConnectionStatus, c api.ITransportClient) {
 	lastErrText := ""
 
 	slog.Debug("onHubConnectionChange",
 		//slog.String("clientID", stat.SenderID),
-		slog.Bool("connected", connected),
+		slog.String("newStatus", string(newStatus)),
 		slog.String("lastError", lastErrText))
 
-	if connected {
+	if newStatus == api.StatusConnected {
 		sess.SendNotify(NotifySuccess, ConnectionChangedNotifyID, "Connection established with the Hub")
-	} else if err != nil {
-		//  a normal disconnect?
-		sess.SendNotify(NotifyWarning, ConnectionChangedNotifyID, "Connection with Hub failed: "+err.Error())
-		// notify the client and close session
-		sess.HandleHubConnectionClosed()
+		// } else if err != nil {
+		// 	//  a normal disconnect?
+		// 	sess.SendNotify(NotifyWarning, ConnectionChangedNotifyID, "Connection with Hub failed: "+err.Error())
+		// 	// notify the client and close session
+		// 	sess.HandleHubConnectionClosed()
 	} else {
+		sess.SendNotify(NotifyWarning, ConnectionChangedNotifyID, "Connection with Hub lost")
 		// notify the client and close session
 		sess.HandleHubConnectionClosed()
 	}
 }
 
-// onNotification notifies SSE clients of incoming notifications from the Hub
+// onHubNotification notifies SSE clients of incoming notifications from the Hub
 // This is intended for notifying the client UI of the update to props or events.
-// The consumed thing itself is already updated.
-func (sess *WebClientSession) onNotification(notif *messaging.NotificationMessage) {
+// The other cells in the recipe are already updated.
+func (sess *WebClientSession) onHubNotification(notif *msg.NotificationMessage) {
 
 	//slog.Debug("received notification",
 	//	slog.String("operation", notif.Operation),
@@ -302,44 +357,44 @@ func (sess *WebClientSession) onNotification(notif *messaging.NotificationMessag
 	//		slog.String("senderID", notif.SenderID),
 	//		slog.String("receiver cid", sess.cid),
 	//	)
-	// update the directory
-	_ = sess.ctDir.OnNotification(notif)
 
-	if notif.Operation == td.OpObserveProperty {
+	// update the clients
+	if notif.AffordanceType == msg.AffordanceTypeProperty {
 		// Notify the UI of the property value change:
 		//    hx-trigger="sse:{{.AffordanceType}}/{{.ThingID}}/{{.Name}}"
 		// TODO: can htmx work with the ResponseMessage or InteractionOutput object?
 		propID := fmt.Sprintf("%s/%s/%s",
-			messaging.AffordanceTypeProperty, notif.ThingID, notif.Name)
-		propVal := utils.DecodeAsString(notif.Value, 0)
+			msg.AffordanceTypeProperty, notif.ThingID, notif.Name)
+		propVal := utils.DecodeAsString(notif.Data, 0)
 		sess.SendSSE(propID, propVal)
 		// also notify of a change to updated timestamp
 		propID = fmt.Sprintf("%s/%s/%s/updated",
-			messaging.AffordanceTypeProperty, notif.ThingID, notif.Name)
+			msg.AffordanceTypeProperty, notif.ThingID, notif.Name)
 		sess.SendSSE(propID, utils.FormatDateTime(notif.Timestamp))
-	} else if notif.Operation == td.OpSubscribeEvent {
+	} else if notif.AffordanceType == msg.AffordanceTypeEvent {
 		// Publish sse event indicating the event affordance or value has changed.
 		// The UI that displays this event can use this as a trigger to reload the
 		// fragment that displays this event:
 		//    hx-trigger="sse:{{.Thing.ThingID}}/{{$k}}"
 		// where $k is the event ID
 		eventID := fmt.Sprintf("%s/%s/%s",
-			messaging.AffordanceTypeEvent, notif.ThingID, notif.Name)
+			msg.AffordanceTypeEvent, notif.ThingID, notif.Name)
 		sess.SendSSE(eventID, notif.ToString(0))
 		eventID = fmt.Sprintf("%s/%s/%s/updated",
-			messaging.AffordanceTypeEvent, notif.ThingID, notif.Name)
+			msg.AffordanceTypeEvent, notif.ThingID, notif.Name)
 		sess.SendSSE(eventID, utils.FormatDateTime(notif.Timestamp))
 	}
 }
 
-// ReplaceConsumer replaces the hub consumer connection for this client session.
+// ReplaceConnection replaces the hub client connection for this client session.
 // This closes the old connection and ignores the callback it gives.
-func (sess *WebClientSession) ReplaceConsumer(newCo *consumer.Consumer) {
-	oldCo := sess.co
-	oldCo.Disconnect()
-	sess.co = newCo
-	newCo.SetConnectHandler(sess.onHubConnectionChange)
-	newCo.SetNotificationHandler(sess.onNotification)
+func (sess *WebClientSession) ReplaceConnection(newCc *SessionRecipe) {
+	oldCc := sess.recipe
+	oldCc.Stop()
+	sess.recipe = newCc
+	cl := newCc.GetConnection()
+	cl.SetConnectHandler(sess.onHubConnectionChange)
+	// cl.SetNotificationSink(sess.co)
 }
 
 // SendNotify sends a 'notify' event for showing in a toast popup.
@@ -368,8 +423,7 @@ func (sess *WebClientSession) SendNotify(ntype NotifyType, msgID string, text st
 	}
 }
 
-// SendSSE encodes and sends an SSE event to clients of this session
-// Intended to notify the browser of changes.
+// SendSSE encodes and sends an SSE event to the browser UI client.
 func (sess *WebClientSession) SendSSE(event string, content string) {
 
 	// the browser htmx sse handler matches 'event' with htmx hx-trigger name
@@ -446,15 +500,18 @@ func (sess *WebClientSession) WritePage(w http.ResponseWriter, buff *bytes.Buffe
 // after the SSE connection closes but if it is never established then it
 // can hang around indefinitely.
 //
+//	recipe handles the connection to the hub for reading TD's and values.
 //	cid is the web client provided connectionID used to associate http request with SSE clients
 //	co is the consumer connected to the Hub
 //	remoteAddr is the web client remote address
 //	configBucket to store dashboards. This will be closed when this session is removed.
 //	onClose is the callback to invoke when this session is closed.
 func NewWebClientSession(
-	cid string, co *consumer.Consumer, remoteAddr string,
-	configBucket buckets.IBucket,
-	onClosed func(*WebClientSession)) *WebClientSession {
+	recipe *SessionRecipe,
+	cid string,
+	remoteAddr string,
+	configBucket bucketstore.IBucket,
+	onClosed func(*WebClientSession)) (*WebClientSession, error) {
 	var err error
 
 	// Each web client session has their own connection to the Hub through
@@ -463,31 +520,32 @@ func NewWebClientSession(
 	// The consumed things directory holds the consumed thing instances for use
 	// by the web client. Consumed things are automatically updated when Thing
 	// subscription updates are received.
-	coDir := consumedthing.NewConsumedThingsDirectory(co)
-
-	webSess := WebClientSession{
+	// coDir := consumer.NewConsumedThingsDirectory(cc)
+	cc := recipe.GetConnection()
+	clientID := cc.GetClientID()
+	webSess := &WebClientSession{
+		co:           recipe.Consumer,
 		cid:          cid,
-		clcid:        co.GetClientID() + "-" + cid,
-		clientID:     co.GetClientID(),
+		clcid:        clientID + "-" + cid,
+		clientID:     clientID,
 		remoteAddr:   remoteAddr,
 		lastActivity: time.Now(),
 		clientData:   NewClientDataModel(configBucket),
-		//viewModel:    NewClientViewModel(hc),
-		co:       co,
-		ctDir:    coDir,
-		onClosed: onClosed,
+		recipe:       recipe,
+		onClosed:     onClosed,
 	}
-	co.SetConnectHandler(webSess.onHubConnectionChange)
+	cc.SetConnectHandler(webSess.onHubConnectionChange)
 
 	// onNotification is called with async responses to requests
-	co.SetNotificationHandler(webSess.onNotification)
+	// cc.SetNotificationSink(webSess.co)
 
-	webSess.isActive.Store(co.IsConnected())
+	isConnected := cc.GetConnectionStatus() == api.StatusConnected
+	webSess.isActive.Store(isConnected)
 
 	// TODO: selectively subscribe instead of everything, but, based on what?
-	err = co.Subscribe("", "")
+	err = recipe.Subscribe("", "")
 	if err == nil {
-		err = co.ObserveProperty("", "")
+		err = recipe.ObserveProperty("", "")
 	}
 	if err != nil {
 		//webSess.lastError = err
@@ -503,9 +561,9 @@ func NewWebClientSession(
 
 		if !hasSSE && webSess.IsActive() {
 			slog.Info("Removing orphaned web-session (no sse connection) within 3 seconds", "cid", webSess.cid)
-			webSess.co.Disconnect()
+			recipe.Stop()
 		}
 	}()
 
-	return &webSess
+	return webSess, nil
 }

@@ -5,26 +5,25 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	digitwin "github.com/hiveot/hub/runtime/digitwin/api"
+	"github.com/hiveot/hivekit/go/api/wot"
 	"github.com/hiveot/hub/services/hiveoview/src/session"
-	jsoniter "github.com/json-iterator/go"
 )
 
 // Write the raw TD
 func RenderThingRaw(w http.ResponseWriter, r *http.Request) {
 	thingID := chi.URLParam(r, "thingID")
-	var tdJSON string
+	var tdoc *wot.TD
 	var tdPretty []byte
+
 	// Read the TD being displayed and its latest values
 	_, sess, err := session.GetSessionFromContext(r)
 	if err == nil {
-		tdJSON, err = digitwin.ThingDirectoryRetrieveThing(sess.GetConsumer(), thingID)
+		dirCl := sess.GetDirectory()
+		tdoc, err = dirCl.RetrieveThing(thingID)
 	}
 	if err == nil {
 		// re-marshal with pretty-print JSON
-		var tdObj any
-		err = jsoniter.UnmarshalFromString(tdJSON, &tdObj)
-		tdPretty, _ = json.MarshalIndent(tdObj, "", "    ")
+		tdPretty, _ = json.MarshalIndent(tdoc, "", "    ")
 	}
 	if err != nil {
 		sess.WriteError(w, err, http.StatusInternalServerError)
