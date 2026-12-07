@@ -15,14 +15,16 @@ import (
 // Start the Weather binding
 func main() {
 	env := api.NewAppEnvironment("", true)
-
+	if env.ClientID == "" {
+		env.ClientID = env.AppID
+	}
 	cfg := weather.NewWeatherConfig()
 	err := env.LoadConfig(env.ClientID, &cfg)
 	if err != nil {
 		slog.Error("Failed loading configuration", "err", err.Error())
 	}
 	storePath := path.Join(env.StoresDir, env.ClientID)
-	binding, err := weather_pkg.NewWeatherService("", storePath, cfg)
+	binding, err := weather_pkg.NewWeatherService(env.ClientID, storePath, &cfg)
 
 	// link it to the RC device recipe that handles connections.
 	r, _, err := rcdevice_recipe.NewRCDeviceRecipe(env, binding)

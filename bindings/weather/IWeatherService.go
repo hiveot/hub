@@ -1,7 +1,25 @@
 package weather
 
-// WeatherConfig holds the configuration of the weather binding service
-type WeatherConfig struct {
+const WeatherServiceCellType = "weather"
+
+// read-only properties that are not subscribeable
+const PropNameCurrentUpdated = "currentUpdated"
+const PropNameHourlyUpdated = "hourlyUpdated"
+
+// configuration properties
+const PropNameCurrentEnabled = "currentEnabled"
+const PropNameCurrentInterval = "currentInterval"
+const PropNameWeatherProvider = "weatherProvider"
+const PropNameHourlyEnabled = "hourlyEnabled"
+const PropNameHourlyInterval = "hourlyInterval"
+const PropNameWindSpeedUnits = "windSpeedUnits"
+
+// actions
+const UpdateLocationAction = "addLocation"
+const RemoveLocationAction = "removedLocation"
+
+// WeatherLocationDefaults holds the default values for a new location
+type LocationDefaults struct {
 
 	// The default weather provider if not specified in the location
 	DefaultProvider string `yaml:"defaultProvider"`
@@ -18,16 +36,16 @@ type WeatherConfig struct {
 	MinCurrentInterval  int `yaml:"minCurrentInterval,omitempty"`
 	MinForecastInterval int `yaml:"minForecastInterval,omitempty"`
 
-	Providers map[string]WeatherProvider `yaml:"providers"`
+	// Providers map[string]WeatherProvider `yaml:"providers"`
 
 	// pre-configured locations by thingID
 	// these do not accept modification
-	Locations map[string]WeatherLocation `yaml:"locations"`
+	// Locations map[string]WeatherLocationConfig `yaml:"locations"`
 }
 
 // NewWeatherConfig creates a new default weather binding configuration
-func NewWeatherConfig() *WeatherConfig {
-	cfg := WeatherConfig{
+func NewLocationDefaults() LocationDefaults {
+	defaults := LocationDefaults{
 		DefaultProvider:               "open-meteo", // must match providers.OpenMeteoProviderID
 		DefaultCurrentInterval:        15 * 60,
 		DefaultHourlyForecastInterval: 60 * 60,
@@ -38,19 +56,19 @@ func NewWeatherConfig() *WeatherConfig {
 		//
 		WindSpeedUnits: "ms", // meters per second
 	}
-	return &cfg
+	return defaults
 }
 
-// WeatherLocation holds the configuration for a weather location
+// LocationConfig holds the configuration for a weather location
 // A location can be added through the binding config.
 // (future plan is to allow managing locations using actions)
-type WeatherLocation struct {
+type LocationConfig struct {
 	// ThingID and description of the location
 	ID          string `yaml:"ID,omitempty"`
 	Description string `yaml:"description,omitempty"`
 	Latitude    string `yaml:"latitude"`
 	Longitude   string `yaml:"longitude"`
-	Name        string `yaml:"name"`
+	Title       string `yaml:"name"`
 
 	// Enable/disable current weather lookup for this location
 	CurrentEnabled bool `yaml:"currentEnabled,omitempty"`
@@ -66,12 +84,24 @@ type WeatherLocation struct {
 	WeatherProvider string `yaml:"provider,omitempty"`
 }
 
-// WeatherProvider defined access to a weather service
-type WeatherProvider struct {
-	// Name of the weather provider
-	Name string `yaml:"name"`
-	// The base URL for this weather provider. Defaults to the baked-in URL
-	BaseURL string `yaml:"baseURL,omitempty"`
-	// API-Key for licensed users
-	ApiKey string `yaml:"apiKey,omitempty"`
+// weather sources
+type WeatherConfig struct {
+	// Available weather providers
+	Providers map[string]ProviderConfig `yaml:"providers"`
+
+	// Default settings for new locations
+	Defaults LocationDefaults `yaml:"defaults,omitempty"`
+
+	// Configured locations
+	Locations map[string]LocationConfig `yaml:"locations"`
+}
+
+// Create a default weather configuration
+func NewWeatherConfig() WeatherConfig {
+	cfg := WeatherConfig{
+		Defaults:  NewLocationDefaults(),
+		Providers: make(map[string]ProviderConfig),
+		Locations: make(map[string]LocationConfig),
+	}
+	return cfg
 }

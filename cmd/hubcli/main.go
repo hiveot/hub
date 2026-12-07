@@ -153,7 +153,7 @@ func main() {
 
 			return ctx, nil
 		},
-		// FIXME: commands arguments must be passed by reference because the provided argument
+		// Note: command arguments must be passed by reference because the provided argument
 		// is instantiated in the Before section above, instead of when creating the commands.
 		Commands: []*cli.Command{
 			// these commands work without a server connection

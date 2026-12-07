@@ -9,9 +9,11 @@ import (
 // NewWeatherService creates a new weaether service module
 //
 //	serviceID is the thingID of the weather service, "" for default
-//	storePath where to store weather configuration
-//	cfg weather configuration
-func NewWeatherService(serviceID string, storePath string, cfg *weather.WeatherConfig) (api.IHiveCell, error) {
-	svc, err := internal.NewWeatherService(serviceID, storePath, cfg)
+//	storeDir directory where to store weather configuration files
+//	cfg initial weather configuration defaults
+func NewWeatherService(
+	serviceID string, storeDir string, cfg *weather.WeatherConfig) (api.IHiveCell, error) {
+
+	svc, err := internal.NewWeatherService(serviceID, storeDir, cfg)
 	return svc, err
 }

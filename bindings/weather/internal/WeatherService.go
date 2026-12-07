@@ -1,61 +1,116 @@
 package internal
 
 import (
+	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
+	"github.com/hiveot/hivekit/go/api/msg"
+	"github.com/hiveot/hivekit/go/api/wot"
 	"github.com/hiveot/hivekit/go/cells/thing"
 	"github.com/hiveot/hivekit/go/utils"
 	"github.com/hiveot/hub/bindings/weather"
 	"github.com/hiveot/hub/bindings/weather/providers"
+	"gopkg.in/yaml.v3"
 )
 
 // the key under which custom Thing titles are stored in the state service
 const weatherLocationsKey = "weatherLocations"
 const DefaultWeatherProvider = providers.OpenMeteoProviderID
+const LocationsFileName = "locations.yaml"
 const DefaultWeatherServiceID = "weather"
 
 // WeatherService is the hub protocol binding plugin for integrating with Open-Meteo weather provider.
 type WeatherService struct {
 	*thing.ExposedThing
 
+	// configuration of providers and locations
 	cfg *weather.WeatherConfig
 
-	// Supported weather providers
-	providers map[string]providers.IWeatherProvider
-
-	// The configured locationStore
-	locationStore          *LocationStore
-	currentWeather         map[string]providers.CurrentWeather
-	lastCurrentPoll        map[string]time.Time // poll timestamp by location ID
-	hourlyForecasts        map[string]providers.HourlyWeatherForecast
-	lastHourlyForecastPoll map[string]time.Time // poll timestamp by location ID
+	// active locations
+	locations map[string]*LocationThing
 
 	// protect r/w of current weather
 	mux sync.RWMutex
 
+	// Supported weather providers
+	providers map[string]weather.IWeatherProvider
+
 	// stop the heartbeat
 	stopFn func()
+
+	// storage directory of the binding configuration files
+	storageDir string
 }
 
-// AddLocation adds a new location and publishes its TD
-func (svc *WeatherService) AddLocation(loc weather.WeatherLocation) error {
-	err := svc.locationStore.Add(loc)
-	if err == nil {
-		svc.PublishLocationTD(loc)
-	}
-	return err
+// Return a location Thing
+// This returns nil if the location isn't active
+func (svc *WeatherService) GetLocThing(thingID string) (locThing *LocationThing, found bool) {
+	svc.mux.RLock()
+	defer svc.mux.RUnlock()
+	locThing, found = svc.locations[thingID]
+	return locThing, found
 }
 
 // GetProvider returns the provider with the given ID or the default provider when no ID is given
 // If the ID is invalid then this returns nil
-func (svc *WeatherService) GetProvider(providerID string) (providers.IWeatherProvider, string) {
+func (svc *WeatherService) GetProvider(providerID string) (weather.IWeatherProvider, string) {
 	if providerID == "" {
-		providerID = svc.cfg.DefaultProvider
+		providerID = svc.cfg.Defaults.DefaultProvider
 	}
 	provider := svc.providers[providerID]
 	return provider, providerID
+}
+
+// HandleRequest passes the action and config request to the associated Thing.
+func (svc *WeatherService) HandleRequest(
+	req *msg.RequestMessage, replyTo msg.ResponseHandler) (err error) {
+
+	if req.ThingID != svc.GetID() {
+
+		// the request is for one of the locations
+		locThing, found := svc.GetLocThing(req.ThingID)
+		if found {
+			return locThing.HandleRequest(req, replyTo)
+		} else {
+			err = fmt.Errorf("HandleRequest: Location '%s' not found", req.ThingID)
+			resp := req.CreateErrorResponse(err)
+			return replyTo(resp)
+		}
+
+	}
+
+	switch req.Operation {
+	case wot.OpInvokeAction:
+		// TODO: authorization
+		if req.Name == weather.UpdateLocationAction {
+			locInfo := weather.LocationConfig{}
+			err = utils.DecodeAsObject(req.Input, &locInfo)
+			if err == nil {
+				err = svc.UpdateLocation(req.ThingID, locInfo)
+			}
+		} else if req.Name == weather.RemoveLocationAction {
+			// err = fmt.Errorf("remove location '%s' is not yet supported", req.ThingID)
+			svc.RemoveLocation(req.ThingID)
+		} else {
+			err = fmt.Errorf("HandleBindingRequest: unknown operation '%s' for thing '%s'", req.Operation, req.ThingID)
+		}
+		slog.Warn(err.Error())
+		resp := req.CreateResponse(nil, err)
+		return replyTo(resp)
+
+	case wot.OpWriteProperty:
+		err = fmt.Errorf("HandleBindingRequest: unknown operation '%s' for property '%s'", req.Operation, req.Name)
+		slog.Warn(err.Error())
+		resp := req.CreateErrorResponse(err)
+		return replyTo(resp)
+
+	default:
+		return svc.ForwardRequest(req, replyTo)
+	}
 }
 
 // heartbeat runs every second and publishes value updates at the right interval
@@ -66,21 +121,83 @@ func (svc *WeatherService) heartBeat() {
 	}
 }
 
-// LocationStore access intended for testing
-func (svc *WeatherService) LocationStore() *LocationStore {
-	return svc.locationStore
+// LoadConfig loads and merges the binding configuration with the configuration from file
+func (svc *WeatherService) LoadConfig() error {
+	locationsFile := filepath.Join(svc.storageDir, LocationsFileName)
+	locationsYaml, err := os.ReadFile(locationsFile)
+	if err != nil {
+		return err
+	}
+	err = yaml.Unmarshal(locationsYaml, &svc.cfg.Locations)
+	return err
 }
+
+// Poll for current and forecast weather updates and publish events.
+// The recommended interval to call poll at is 1 minute.
+//
+// This uses the timestamp of the last poll for each location adds the configured interval
+// and compares it with the current time.
+func (svc *WeatherService) Poll() error {
+	var err error
+	for _, locThing := range svc.locations {
+		locThing.Poll()
+	}
+	return err
+}
+
+// PublishBindingProperties publish attributes and configuration of the binding itself
+func (svc *WeatherService) PublishBindingProperties() error {
+	propMap := map[string]any{
+		weather.PropNameWeatherProvider: svc.cfg.Defaults.DefaultProvider,
+		weather.PropNameWindSpeedUnits:  svc.cfg.Defaults.WindSpeedUnits,
+	}
+	svc.PubProperties(propMap, true)
+	return nil
+}
+
+// // LocationStore access intended for testing
+// func (svc *WeatherService) LocationStore() *LocationStore {
+// 	return svc.locationStore
+// }
 
 // RemoveLocation removes a location
 func (svc *WeatherService) RemoveLocation(thingID string) {
-	svc.locationStore.Remove(thingID)
+	svc.mux.Lock()
+	defer svc.mux.Unlock()
+
+	locThing, found := svc.locations[thingID]
+	if !found {
+		// return an error?
+		return
+	}
+	locThing.Stop()
+	delete(svc.locations, thingID)
+	svc.SaveConfig()
+	// todo: svc.RemoveTD
+}
+
+// SaveConfig persists the updated configuration in the service store
+func (svc *WeatherService) SaveConfig() error {
+	locationsYaml, err := yaml.Marshal(svc.cfg.Locations)
+	if err != nil {
+		return err
+	}
+	locationsFile := filepath.Join(svc.storageDir, LocationsFileName)
+	err = os.WriteFile(locationsFile, locationsYaml, 0600)
+
+	return err
 }
 
 // Start the weather binding using the given agent
 func (svc *WeatherService) Start() {
 
+	for _, locThing := range svc.locations {
+		locThing.Start()
+	}
+
 	svc.PublishBindingTD()
 	svc.PublishLocationTDs()
+	svc.PublishBindingProperties()
 
 	slog.Info("Starting heartBeat")
 	svc.stopFn = utils.StartHeartbeat(time.Second*60, svc.heartBeat)
@@ -92,44 +209,58 @@ func (svc *WeatherService) Stop() {
 	if svc.stopFn != nil {
 		svc.stopFn()
 	}
-	svc.locationStore.Close()
+	// svc.locationStore.Close()
+}
+
+// UpdateLocation updates and saves a location and publishes its TD.
+// If the location doesnt exist, it is created.
+func (svc *WeatherService) UpdateLocation(locID string, newloc weather.LocationConfig) error {
+	locThing, found := svc.GetLocThing(locID)
+	if !found {
+		provider := svc.providers[providers.OpenMeteoProviderID]
+		locThing := NewLocationThing(locID, newloc, &svc.cfg.Defaults, provider)
+		svc.mux.Lock()
+		defer svc.mux.Unlock()
+
+		svc.locations[locThing.GetID()] = locThing
+		return nil
+	}
+	locThing.cfg = newloc
+	return nil
 }
 
 // NewWeatherService creates a new weather service binding
 //
 //	serviceID is the thingID of the weather service, "" for default
-//	storePath where to store weather configuration
+//	storeDir storage directory to store weather locations
 //	cfg weather configuration
-func NewWeatherService(serviceID string, storePath string, cfg *weather.WeatherConfig) (*WeatherService, error) {
+func NewWeatherService(
+	serviceID string, storageDir string, cfg *weather.WeatherConfig) (
+	*WeatherService, error) {
 
 	if serviceID == "" {
 		serviceID = DefaultWeatherServiceID
 	}
-	locationStore, err := NewLocationStore(storePath)
-	if err != nil {
-		return nil, err
-	}
-	// load the saved and add the pre-configured locations
-	// Note that this will remove any modifications to the locations
-	for id, loc := range cfg.Locations {
-		loc.ID = id
-		_ = locationStore.Add(loc)
-	}
+
+	provList := make(map[string]weather.IWeatherProvider)
+	// instantiate the available providers
+	provList[providers.OpenMeteoProviderID] = providers.NewOpenMeteoProvider()
+
+	// load the configured locations
+	locThings := make(map[string]*LocationThing)
 
 	// these are from hub configuration
 	svc := &WeatherService{
-		ExposedThing:           thing.NewExposedThing(serviceID, nil),
-		cfg:                    cfg,
-		providers:              make(map[string]providers.IWeatherProvider),
-		locationStore:          locationStore,
-		currentWeather:         make(map[string]providers.CurrentWeather),
-		lastCurrentPoll:        make(map[string]time.Time),
-		hourlyForecasts:        make(map[string]providers.HourlyWeatherForecast),
-		lastHourlyForecastPoll: make(map[string]time.Time),
-		stopFn:                 nil,
+		ExposedThing: thing.NewExposedThing(serviceID, nil),
+		cfg:          cfg,
+		locations:    locThings,
+		providers:    provList,
+		stopFn:       nil,
+		storageDir:   storageDir,
 	}
-	svc.providers[providers.OpenMeteoProviderID] = providers.NewOpenMeteoProvider()
-	//svc.providers[providers.EnvCanadaProviderID] = providers.NewEnvCanadaProvider()
+	for id, loc := range cfg.Locations {
+		svc.UpdateLocation(id, loc)
+	}
 
-	return svc, err
+	return svc, nil
 }
