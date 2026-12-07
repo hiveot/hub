@@ -3,9 +3,9 @@ package tile
 import (
 	"net/http"
 
+	"github.com/hiveot/hivekit/go/api/msg"
+	"github.com/hiveot/hivekit/go/cells/consumer"
 	"github.com/hiveot/hivekit/go/utils"
-	"github.com/hiveot/hub/lib/consumedthing"
-	"github.com/hiveot/hub/lib/messaging"
 	"github.com/hiveot/hub/services/hiveoview/src/session"
 	"github.com/hiveot/hub/services/hiveoview/src/views/app"
 	"github.com/hiveot/hub/services/hiveoview/src/views/directory"
@@ -14,17 +14,20 @@ import (
 const RenderSelectSourceTemplate = "SelectSources.gohtml"
 
 type RenderSelectSourcesTemplateData struct {
-	ctDir       *consumedthing.ConsumedThingsDirectory
+	// ctDir       *consumer.ConsumedThingsDirectory
 	AgentThings []*directory.AgentThings
 	// map of thing latest event values
 	//Values map[string]transports.IConsumerMap
 	// Map of thingID to thing interaction affordances
-	//IOValues map[string]consumedthing.InteractionOutputMap
+	//IOValues map[string]consumer.InteractionOutputMap
+	sess *session.WebClientSession
 }
 
 // GetActionValue returns the action value of a source
-func (data RenderSelectSourcesTemplateData) GetActionValue(thingID, name string) *consumedthing.InteractionOutput {
-	return data.GetValue(messaging.AffordanceTypeAction, thingID, name)
+func (templateData RenderSelectSourcesTemplateData) GetActionValue(
+	thingID, name string) *consumer.InteractionOutput {
+
+	return templateData.GetValue(thingID, msg.AffordanceTypeAction, name)
 }
 
 // TODO: use interactionoutput from consumed thing?
@@ -35,28 +38,36 @@ func (data RenderSelectSourcesTemplateData) GetActionValue(thingID, name string)
 //  alternatively, show only the schema and get the value on demand?
 
 // GetEventValue returns the property value of a tile source
-func (data RenderSelectSourcesTemplateData) GetEventValue(thingID, name string) *consumedthing.InteractionOutput {
-	return data.GetValue(messaging.AffordanceTypeEvent, thingID, name)
+func (templateData RenderSelectSourcesTemplateData) GetEventValue(
+	thingID, name string) *consumer.InteractionOutput {
+
+	return templateData.GetValue(thingID, msg.AffordanceTypeEvent, name)
 }
 
 // GetPropertyValue returns the property value of a tile source
-func (data RenderSelectSourcesTemplateData) GetPropertyValue(thingID, name string) *consumedthing.InteractionOutput {
-	return data.GetValue(messaging.AffordanceTypeProperty, thingID, name)
+func (templateData RenderSelectSourcesTemplateData) GetPropertyValue(
+	thingID, name string) *consumer.InteractionOutput {
+
+	return templateData.GetValue(thingID, msg.AffordanceTypeProperty, name)
 }
 
 // GetValue returns the value of a tile source
-func (data RenderSelectSourcesTemplateData) GetValue(
-	affType messaging.AffordanceType, thingID, name string) *consumedthing.InteractionOutput {
-	ct, err := data.ctDir.Consume(thingID)
+func (templateData RenderSelectSourcesTemplateData) GetValue(
+	thingID string, affType msg.AffordanceType, name string) *consumer.InteractionOutput {
+
+	ct, err := templateData.sess.GetConsumedThing(thingID)
 	if err != nil {
 		// should never happen, but just in case
-		return consumedthing.NoValue()
+		return consumer.NoValue()
 	}
-	iout := ct.GetValue(affType, name)
+	iout := ct.GetIOutput(affType, name)
 	return iout
 }
-func (data RenderSelectSourcesTemplateData) GetUpdated(affType messaging.AffordanceType, thingID, name string) string {
-	ct, err := data.ctDir.Consume(thingID)
+
+func (templateData RenderSelectSourcesTemplateData) GetUpdated(
+	affType msg.AffordanceType, thingID, name string) string {
+
+	ct, err := templateData.sess.GetConsumedThing(thingID)
 	if err != nil {
 		return ""
 	}
@@ -76,23 +87,24 @@ func RenderSelectSources(w http.ResponseWriter, r *http.Request) {
 		sess.WriteError(w, err, http.StatusBadRequest)
 		return
 	}
-	ctDir := sess.GetConsumedThingsDirectory()
 	// provide a list of things for each agent and show a nested
 	// list of events per thing: agent -> thing title -> event title
 	// each list is sorted by title.
-	tds, err := ctDir.ReadDirectory(false)
-	if err != nil {
-		sess.WriteError(w, err, http.StatusBadRequest)
-		return
-	}
+	dirCl := sess.GetDirectory()
+	tds, _ := dirCl.RetrieveAllThings(0, directory.DefaultMaxThings)
+
+	// if err != nil {
+	// 	sess.WriteError(w, err, http.StatusBadRequest)
+	// 	return
+	// }
 	// this gets all values of all things. Maybe more efficient
 	// to establish a shared cache?
 	data := RenderSelectSourcesTemplateData{
-		ctDir: ctDir,
+		sess: sess,
 	}
 	data.AgentThings = directory.GroupByAgent(tds)
 	buff, err := app.RenderAppOrFragment(r, RenderSelectSourceTemplate, data)
 
-	// TODO: TBD Retarget to #modalLevel2 so the gohtml doesn't need to know
+	// TODO: TBD Re-target to #modalLevel2 so the gohtml doesn't need to know
 	sess.WritePage(w, buff, err)
 }

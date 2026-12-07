@@ -6,31 +6,30 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hiveot/hivekit/go/cells/consumer"
+	"github.com/hiveot/hivekit/go/testenv"
+	"github.com/hiveot/hivekit/go/utils"
 	"github.com/hiveot/hub/bindings/ipnet/config"
 	"github.com/hiveot/hub/bindings/ipnet/service"
-	"github.com/hiveot/hub/lib/logging"
-	"github.com/hiveot/hub/lib/testenv"
-	"github.com/stretchr/testify/require"
 )
 
 var tempFolder string
-var ts *testenv.TestServer
+var testEnv *testenv.TestEnv
 
 const agentUsesWSS = true
 
 // TestMain run test server and use the project test folder as the home folder.
 // All tests are run using the simulation file.
 func TestMain(m *testing.M) {
+
 	// setup environment
 	tempFolder = path.Join(os.TempDir(), "test-ipnet")
-	logging.SetLogging("info", "")
-
-	//
-	ts = testenv.StartTestServer(true)
+	utils.SetLogging("info", "")
+	testEnv = testenv.NewTestEnv(true)
 
 	result := m.Run()
 	time.Sleep(time.Millisecond)
-	ts.Stop()
+
 	if result == 0 {
 		_ = os.RemoveAll(tempFolder)
 	}
@@ -45,12 +44,13 @@ func TestStartStop(t *testing.T) {
 	cfg.PortScan = false
 	cfg.ScanAsRoot = false
 
-	svc := service.NewIpNetBinding(cfg)
-	ag, _ := ts.AddConnectService("ipnet")
-	defer ag.Disconnect()
-	err := svc.Start(ag)
-
-	require.NoError(t, err)
+	svc := service.NewIpNetBinding("", cfg)
 	defer svc.Stop()
+	// create and link the consumer
+	co1 := consumer.NewConsumer("TestStartStop", nil, svc)
+	defer co1.Stop()
+	svc.Start()
+	co1.Start()
+
 	time.Sleep(time.Second)
 }

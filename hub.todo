@@ -1,0 +1,76 @@
+Hub Pre-Alpha Release @High:
+    ☐ Ongoing bug fixes @started(26-11-01 00:01)
+        ✔ Fix grpc schema confusion for unix/dns/tcp @done(26-11-25 00:01)
+        ✔ Missing created/updated time in user profile @done(26-11-25 12:03)
+    ✔ Migrate runtime to HiveKit @done(26-11-7 21:06)
+        ☐ Support for the digitwin module in the runtime
+    ✔ Migrate launcher to HiveKit @done(26-11-14 21:06)
+    ✔ Migrate hubcli to HiveKit @done(26-11-14 21:06)
+        ☐ Add the 'ccc' command for creating a client cert  
+        ✔ Add the 'td' command for viewing a detailed TD @done(26-11-25 19:52)
+        ✔ Add the session start time in user profile @done(26-11-25 14:18)
+    ✔ Migrate owserver binding to HiveKit @done(26-11-24 21:07)
+    ☐ Migrate isy99x binding to HiveKit @started(26-11-20 21:18)
+    ☐ Migrate weather binding to HiveKit
+    ☐ Migrate ipnet binding to HiveKit
+    ☐ Migrate hiveoview service to HiveKit
+    
+    ☐ Fix binary sizes too large (v1 sizes were 40-60% of the size)
+    
+    HiveKit improvements:
+        ☐ Migrate authz (hivekit) for per-service RBAC control
+
+
+Javascript Release:
+    ☐ Migrate JS wot definitions to HiveKit 
+    ☐ Migrate JS msg package to HiveKit JS    
+    ☐ Generate JS vocab from golang definitions    
+    ☐ Add JS factory/cell framework to HiveKit JS
+    ☐ Add JS Websocket transport client to HiveKit JS
+    ☐ Migrate zwave-js binding to HiveKit
+    
+Python Release:
+    ☐ Define Python wot definitions in HiveKit
+    ☐ Define Python msg package in HiveKit
+    ☐ Generate Python vocab from golang definitions
+    ☐ Add Python factory/cell framework to HiveKit 
+    ☐ Add Python Websocket transport client to HiveKit JS
+
+MQTT Release:
+    ☐ Add golang MQTT transport client to hivekit
+    ☐ Add JS MQTT transport client to hivekit
+    ☐ Add Python MQTT transport client to hivekit
+
+    
+New Bindings/Services (future):
+    ☐ Automation rules that trigger on events or properties
+    ☐ Weather service improvement
+        ☐ Show weather map
+        ☐ Additional weather providers
+    ☐ Notification service
+        ☐ Notify using SMS text
+        ☐ Notify using email text
+        ☐ Notify using voice
+    ☐ IP Camera binding
+        ☐ Periodic Snapshots 
+        ☐ Onvif PTZ support
+        ☐ Audio support
+        ☐ Traffic cam support
+        ☐ Frigate integration
+        ☐ Image recognition
+    ☐ Agent support
+        ☐ Voice control
+        ☐ Notification integration
+    ☐ Protocol bindings
+        ☐ Zigbee binding
+        ☐ Shelley IoT binding
+        ☐ LoRaWAN binding
+    ☐ UI widgets
+        ☐ UI framework for HiveKit 
+        ☐ Various widgets for sensors, graphs ... tbd
+
+
+
+
+
+

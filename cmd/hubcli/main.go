@@ -1,24 +1,23 @@
 package main
 
 import (
+	"context"
 	"fmt"
-	"log/slog"
 	"os"
+	"os/user"
+	"path/filepath"
+	"time"
 
+	"github.com/hiveot/hivekit/go/api"
+	consumerrecipe "github.com/hiveot/hivekit/go/factory/recipes/consumer"
 	"github.com/hiveot/hivekit/go/utils"
 	"github.com/hiveot/hub/cmd/hubcli/authcli"
 	"github.com/hiveot/hub/cmd/hubcli/certs"
 	"github.com/hiveot/hub/cmd/hubcli/directorycli"
 	"github.com/hiveot/hub/cmd/hubcli/historycli"
-	"github.com/hiveot/hub/cmd/hubcli/idprovcli"
 	"github.com/hiveot/hub/cmd/hubcli/launchercli"
 	"github.com/hiveot/hub/cmd/hubcli/pubsubcli"
-	"github.com/hiveot/hub/lib/clients"
-	"github.com/hiveot/hub/lib/consumer"
-	"github.com/hiveot/hub/lib/logging"
-	"github.com/hiveot/hub/lib/messaging"
-	"github.com/hiveot/hub/lib/plugin"
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 const Version = `1.0-alpha`
@@ -31,29 +30,30 @@ var nowrap bool
 // commandline:  hubcli command options
 
 func main() {
-	var hc *consumer.Consumer
-	var verbose bool
-	var loginID = "admin"
-	var password = ""
-	var homeDir string
+	var r *consumerrecipe.ConsumerRecipe
+	var env *api.AppEnvironment
+	// var verbose bool
+	var clientID string
 	var certsDir string
+	var tddURL string
+	var homeDir string
+	var logLevel string = "warn"
 	var serverURL string
-	var authToken string
+	var timeout time.Duration = time.Second * 5
 
-	// environment defaults
-	env := plugin.GetAppEnvironment("", false)
-	homeDir = env.HomeDir
-	certsDir = env.CertsDir
-
-	//defaultHome := env.HomeDir // to detect changes to the home directory
-	logging.SetLogging("warning", "")
+	// obtain the environment defaults
+	userHome, _ := os.UserHomeDir()
+	homeDir = filepath.Join(userHome, "bin", "hiveot")
+	currentUser, _ := user.Current()
+	clientID = currentUser.Username
 	nowrap = false
 
-	app := &cli.App{
-		EnableBashCompletion: true,
-		Name:                 "hubcli",
-		Usage:                "Hub Commandline Interface",
-		Version:              Version,
+	app := &cli.Command{
+		EnableShellCompletion: true,
+		Name:                  "hubcli",
+		Usage:                 "Hub Commandline Interface",
+		Version:               Version,
+		HideVersion:           true, // the -v flag is mine
 
 		Flags: []cli.Flag{
 			&cli.StringFlag{
@@ -62,132 +62,136 @@ func main() {
 				Value:       homeDir,
 				Destination: &homeDir,
 			},
+			&cli.StringFlag{
+				Name:        "clientID",
+				Usage:       "ClientID to authenticate with",
+				Value:       clientID,
+				Destination: &clientID,
+			},
+			&cli.StringFlag{
+				Name:        "tddURL",
+				Usage:       "URL where to download the directory TD (default: use DNS-SD discovery)",
+				Value:       tddURL,
+				Destination: &tddURL,
+			},
 			&cli.BoolFlag{
 				Name:        "nowrap",
 				Usage:       "Disable konsole wrapping",
 				Value:       nowrap,
 				Destination: &nowrap,
 			},
-			&cli.StringFlag{
-				Name:        "login",
-				Usage:       "login ID",
-				Value:       loginID,
-				Destination: &loginID,
-			},
-			&cli.StringFlag{
-				Name:        "password",
-				Usage:       "optional password for alt user",
-				Value:       password,
-				Destination: &password,
-			},
+			// &cli.StringFlag{
+			// 	Name:        "login",
+			// 	Usage:       "login ID",
+			// 	Value:       loginID,
+			// 	Destination: &loginID,
+			// },
 			&cli.StringFlag{
 				Name:        "serverURL",
 				Usage:       "schema://addr:port/path (default: use DNS-SD discovery)",
 				Value:       serverURL,
 				Destination: &serverURL,
 			},
-			&cli.BoolFlag{
-				Name:        "loginfo",
-				Usage:       "verbose logging",
-				Value:       verbose,
-				Destination: &verbose,
+			&cli.StringFlag{
+				Name:        "loglevel",
+				Usage:       "Logging level debug|info|warn|error",
+				Value:       logLevel,
+				Destination: &logLevel,
 			},
+			&cli.DurationFlag{
+				Name:        "timeout",
+				Usage:       "RPC timeout for testing",
+				Value:       timeout,
+				Destination: &timeout,
+			},
+			// &cli.BoolFlag{
+			// 	Name:        "v",
+			// 	Usage:       "verbose logging",
+			// 	Value:       verbose,
+			// 	Destination: &verbose,
+			// },
 		},
-		Before: func(c *cli.Context) (err error) {
-			var cc messaging.IClientConnection
-			// reload env in case home changes
-			env = plugin.GetAppEnvironment(homeDir, false)
-			certsDir = env.CertsDir
-			if verbose {
-				logging.SetLogging("info", "")
+		Before: func(ctx context.Context, c *cli.Command) (context.Context, error) {
+			var err error
+			// load env after 'home' is set
+			env = api.NewAppEnvironment(homeDir, false)
+			env.ClientID = clientID
+			if tddURL != "" {
+				env.TDDURL = tddURL
 			}
+			if logLevel != "" {
+				env.LogLevel = logLevel
+			}
+			if serverURL != "" {
+				env.ServerURL = serverURL
+			}
+			env.SetRpcTimeout(timeout)
+			utils.SetLogging(env.LogLevel, "")
+			certsDir = env.CertsDir // some commands need a certs dir
+			// if verbose {
+			// utils.SetLogging("info", "")
+			// }
+
 			if nowrap {
 				fmt.Printf(utils.WrapOff)
 			}
 
-			// most commands need auth
-			authToken, err = clients.LoadToken(loginID, certsDir)
-
-			// TODO: cleanup: don't connect for these commands
+			// These commands don't need a connection.
 			cmd := c.Args().First()
 			if cmd == "" || cmd == "disco" || cmd == "cca" || cmd == "vca" {
-				return nil
+				return ctx, nil
 			}
 
-			if err != nil && password == "" {
-				return fmt.Errorf("missing authentication token: %w", err)
-			}
-			caCert, _ := clients.LoadCA(certsDir)
-			if password != "" {
-				cc, authToken, err = clients.ConnectWithPassword(loginID, password, caCert, serverURL, "", 0)
-			} else {
-				cc, err = clients.ConnectWithToken(loginID, authToken, caCert, serverURL, 0)
-			}
-
+			// The recipe has api for directory
+			r, _, err = consumerrecipe.NewConsumerRecipe(env, false)
 			if err != nil {
-				slog.Error("Unable to connect to the server", "err", err)
-				return fmt.Errorf("unable to connect to the hub")
+				os.Exit(1)
 			}
-			hc = consumer.NewConsumer(cc, 0)
-			return nil
+			// serverURL := r.GetServerURL()
+			// fmt.Printf("Connected to server '%s' as '%s'\n",
+			// serverURL, env.ClientID)
+
+			return ctx, nil
 		},
-		// commands arguments are passed by reference so they are updated in the Before section
+		// Note: command arguments must be passed by reference because the provided argument
+		// is instantiated in the Before section above, instead of when creating the commands.
 		Commands: []*cli.Command{
 			// these commands work without a server connection
-			certs.CreateCACommand(&certsDir),
-			certs.ViewCACommand(&certsDir),
+			certs.ShowEnvCommand(&env),
+			certs.ViewCertsCommand(&env),
+			certs.CreateClientCertCommand(&r),
 
-			authcli.AuthAddUserCommand(&hc),
-			authcli.AuthAddServiceCommand(&hc, &env.CertsDir),
-			authcli.AuthListClientsCommand(&hc),
-			authcli.AuthRemoveClientCommand(&hc),
-			authcli.AuthSetRoleCommand(&hc),
-			authcli.AuthSetPasswordCommand(&hc),
+			authcli.AuthLoginCommand(&r),
+			authcli.AuthListClientsCommand(&r),
+			authcli.AuthAddUserCommand(&r),
+			authcli.AuthAddServiceCommand(&r, &certsDir),
+			authcli.AuthRemoveClientCommand(&r),
+			authcli.AuthSetPasswordCommand(&r),
+			authcli.AuthSetRoleCommand(&r),
 
-			launchercli.LauncherListCommand(&hc),
-			launchercli.LauncherStartCommand(&hc),
-			launchercli.LauncherStopCommand(&hc),
+			launchercli.LauncherListCommand(&r),
+			launchercli.LauncherStartCommand(&r),
+			launchercli.LauncherStopCommand(&r),
 
-			directorycli.DirectoryListCommand(&hc),
-			directorycli.DiscoListCommand(&authToken),
+			directorycli.DiscoListCommand(&env),
+			directorycli.DirectoryListCommand(&r),
+			directorycli.DirectoryRemoveTDCommand(&r),
+			directorycli.DirectoryShowTDCommand(&r),
 
 			//historycli.HistoryLatestCommand(&hc),
-			historycli.HistoryListCommand(&hc),
+			historycli.LatestValuesCommand(&r),
+			historycli.HistoryListCommand(&r),
 
-			pubsubcli.PubActionCommand(&hc),
-			pubsubcli.SubEventsCommand(&hc),
-			pubsubcli.SubTDCommand(&hc),
-
-			idprovcli.ProvisionListCommand(&hc),
-			idprovcli.ProvisionRequestCommand(&hc),
-			idprovcli.ProvisionApproveRequestCommand(&hc),
-			idprovcli.ProvisionPreApproveCommand(&hc),
+			pubsubcli.SubValueChanges(&r),
+			pubsubcli.SubTDCommand(&r),
+			pubsubcli.PubActionCommand(&r),
 		},
 	}
 
-	// Show the arguments in the command line
-	//	cli.AppHelpTemplate = `NAME:
-	//  {{.ID}} - {{.Usage}}
-	//USAGE:
-	//  {{.HelpName}} {{if .VisibleFlags}}[global options]{{end}}{{if .Commands}} command [command options]{{end}} {{if .ArgsUsage}}{{.ArgsUsage}}{{else}}[arguments...]{{end}}
-	//  {{if len .Authors}}
-	//AUTHOR:
-	//  {{range .Authors}}{{ . }}{{end}}
-	//  {{end}}{{if .Commands}}
-	//COMMANDS: {{range .VisibleCategories}}{{if .ID}}
-	//   {{.ID }}:{{"\t"}}{{range .VisibleCommands}}
-	//      {{join .Names ", "}} {{.ArgsUsage}} {{"\t"}}{{.Usage}}{{end}}{{else}}{{template "visibleCommandTemplate" .}}{{end}}{{end}}
-	//
-	//GLOBAL OPTIONS:
-	//  {{range .VisibleFlags}}{{.}}
-	//  {{end}}
-	//{{end}}
-	//`
 	app.Suggest = true
 	app.HideHelpCommand = true
-	if err := app.Run(os.Args); err != nil {
+	if err := app.Run(context.Background(), os.Args); err != nil {
+		println()
 		println("ERROR: ", err.Error())
-		//helpArgs := append(os.Args, "-h")
-		//_ = app.Run(helpArgs)
 	}
 }

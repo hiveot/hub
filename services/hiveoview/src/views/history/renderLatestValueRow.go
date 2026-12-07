@@ -6,8 +6,9 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/hiveot/hivekit/go/api/msg"
 	"github.com/hiveot/hivekit/go/utils"
-	"github.com/hiveot/hub/lib/messaging"
+
 	"github.com/hiveot/hub/services/hiveoview/src/session"
 )
 
@@ -48,11 +49,13 @@ func RenderLatestValueRow(w http.ResponseWriter, r *http.Request) {
 		sess.WriteError(w, err, 0)
 		return
 	}
-	ct, err := sess.Consume(thingID)
+	// tdoc := sess.GetTD(thingID)
+	ct, err := sess.GetConsumedThing(thingID)
+	// ct, err := consumer.NewConsumedThing(tdoc, sess.GetRecipe().Consumer)
 	if err == nil {
-		iout := ct.GetValue(messaging.AffordanceType(affType), name)
+		iout := ct.GetValue(msg.AffordanceType(affType), name)
 		fragment = fmt.Sprintf(addRowTemplate,
-			utils.FormatDateTime(iout.Timestamp, "S"), iout.Value.Text(), unit)
+			utils.FormatDateTime(iout.Timestamp, "S"), iout.Text(), unit)
 	} else {
 		fragment = fmt.Sprintf("")
 	}

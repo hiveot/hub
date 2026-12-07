@@ -1,19 +1,21 @@
 package authcli
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
-	"github.com/hiveot/hub/lib/consumer"
-	authz "github.com/hiveot/hub/runtime/authz/api"
-	"github.com/urfave/cli/v2"
+	"github.com/hiveot/hivekit/go/api"
+	authn_client "github.com/hiveot/hivekit/go/cells/authn/client"
+	consumer_recipe "github.com/hiveot/hivekit/go/factory/recipes/consumer"
+	"github.com/urfave/cli/v3"
 )
 
 // AuthSetRoleCommand changes a user's role
-func AuthSetRoleCommand(hc **consumer.Consumer) *cli.Command {
+func AuthSetRoleCommand(r **consumer_recipe.ConsumerRecipe) *cli.Command {
 	validRoles := []string{
-		string(authz.ClientRoleViewer), string(authz.ClientRoleOperator),
-		string(authz.ClientRoleManager), string(authz.ClientRoleAdmin),
+		string(api.ClientRoleViewer), string(api.ClientRoleOperator),
+		string(api.ClientRoleManager), string(api.ClientRoleAdmin),
 	}
 
 	return &cli.Command{
@@ -22,14 +24,15 @@ func AuthSetRoleCommand(hc **consumer.Consumer) *cli.Command {
 		ArgsUsage: "<loginID> <newrole>",
 		UsageText: "Valid roles: " + strings.Join(validRoles, ", "),
 		Category:  "auth",
-		Action: func(cCtx *cli.Context) error {
-			if cCtx.NArg() != 2 {
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			if cmd.NArg() != 2 {
+				cli.ShowSubcommandHelp(cmd)
 				err := fmt.Errorf("expected 2 arguments")
 				return err
 			}
-			loginID := cCtx.Args().Get(0)
-			newRole := cCtx.Args().Get(1)
-			err := HandleSetRole(*hc, loginID, newRole)
+			loginID := cmd.Args().Get(0)
+			newRole := cmd.Args().Get(1)
+			err := HandleSetRole(*r, loginID, newRole)
 			return err
 		},
 	}
@@ -39,12 +42,12 @@ func AuthSetRoleCommand(hc **consumer.Consumer) *cli.Command {
 //
 //	loginID is the ID or email of the user
 //	newPassword can be empty to auto-generate a password
-func HandleSetRole(hc *consumer.Consumer, loginID string, newRole string) error {
+func HandleSetRole(co api.IConsumer, loginID string, newRole string) error {
 
-	err := authz.AdminSetClientRole(hc, loginID, authz.ClientRole(newRole))
-
+	authnClient := authn_client.NewAuthnAdminClient("", co)
+	err := authnClient.SetRole(loginID, newRole)
 	if err != nil {
-		//fmt.Println("Error: " + err.Error())
+		fmt.Println("Error: " + err.Error())
 	} else {
 		fmt.Println("User " + loginID + " role has been updated to " + newRole)
 	}

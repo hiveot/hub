@@ -4,31 +4,29 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/hiveot/hivekit/go/api/td"
 	"github.com/hiveot/hivekit/go/api/vocab"
+	"github.com/hiveot/hivekit/go/api/wot"
 	"github.com/hiveot/hivekit/go/utils"
-	digitwin "github.com/hiveot/hub/runtime/digitwin/api"
 	"github.com/hiveot/hub/services/hiveoview/src"
-	jsoniter "github.com/json-iterator/go"
 )
 
 // CreateServiceTD creates a new Thing TD document for this service
-func (svc *HiveoviewService) CreateServiceTD() *td.TD {
+func (svc *HiveoviewService) CreateServiceTD() *wot.TD {
 	title := "Web Server"
 	deviceType := vocab.DeviceTypeService
-	tdi := td.NewTD(src.HiveoviewServiceID, title, deviceType)
+	tdi := wot.NewTD(src.HiveoviewServiceID, title, deviceType)
 	//TODO: add properties or events for : uptime, nr connections, nr clients, etc
 
 	tdi.AddEvent(src.NrActiveSessionsEvent,
 		"Nr Sessions", "Number of active sessions",
-		&td.DataSchema{
+		&wot.DataSchema{
 			//AtType: vocab.SessionCount,
-			Type: td.DataTypeInteger,
+			Type: wot.DataTypeInteger,
 		})
 	myAddress := fmt.Sprintf("%s:%d", utils.GetOutboundIP("").String(), svc.port)
 	prop := tdi.AddProperty(vocab.PropNetPort, "Server Listening Port",
 		fmt.Sprintf("Web server listening port (for example: %d in https://%s)", svc.port, myAddress),
-		td.DataTypeInteger)
+		wot.DataTypeInteger)
 	prop.AtType = vocab.PropNetPort
 
 	return tdi
@@ -38,8 +36,7 @@ func (svc *HiveoviewService) CreateServiceTD() *td.TD {
 func (svc *HiveoviewService) PublishServiceTD() error {
 
 	myTD := svc.CreateServiceTD()
-	tdJSON, _ := jsoniter.MarshalToString(myTD)
-	err := digitwin.ThingDirectoryUpdateThing(svc.ag.Consumer, tdJSON)
+	err := svc.WriteTD(myTD)
 	//err := svc.ag.UpdateThing(myTD)
 
 	if err != nil {
@@ -49,10 +46,6 @@ func (svc *HiveoviewService) PublishServiceTD() error {
 }
 
 // PublishServiceProps publishes the service properties
-func (svc *HiveoviewService) PublishServiceProps() error {
-	err := svc.ag.PubProperty(src.HiveoviewServiceID, vocab.PropNetPort, svc.port)
-	if err != nil {
-		slog.Error("failed to publish the hiveoview service properties", "err", err.Error())
-	}
-	return err
+func (svc *HiveoviewService) PublishServiceProps() {
+	svc.PubProperty(vocab.PropNetPort, svc.port, false)
 }

@@ -1,128 +1,85 @@
 package pubsubcli
 
 import (
+	"context"
 	"fmt"
 	"time"
 
-	"github.com/hiveot/hivekit/go/api/td"
-	"github.com/hiveot/hivekit/go/utils"
-	"github.com/hiveot/hub/lib/consumer"
-	"github.com/hiveot/hub/lib/messaging"
-	digitwin "github.com/hiveot/hub/runtime/digitwin/api"
+	"github.com/hiveot/hivekit/go/api/msg"
+	"github.com/hiveot/hivekit/go/api/wot"
+	"github.com/hiveot/hivekit/go/cells/consumer"
+	"github.com/hiveot/hivekit/go/cells/directory"
+	consumer_recipe "github.com/hiveot/hivekit/go/factory/recipes/consumer"
 	jsoniter "github.com/json-iterator/go"
 
 	"github.com/araddon/dateparse"
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
-// SubTDCommand shows TD publications
-func SubTDCommand(hc **consumer.Consumer) *cli.Command {
+func SubValueChanges(r **consumer_recipe.ConsumerRecipe) *cli.Command {
 	return &cli.Command{
-		Name:     "subtd",
-		Usage:    "SubscribeEvent to TD publications",
+		Name:      "sub",
+		Usage:     "Subscribe to Thing events and property changes",
+		ArgsUsage: "thingID [name]",
+		Description: "Subscribe to events and property update of a Thing." +
+			"\n. thingID of the device to observe. Optional if the serverURL option is used to connect to a gateway." +
+			"\n. name is the optional name of a specific event or property.",
 		Category: "pubsub",
-		Action: func(cCtx *cli.Context) error {
-			err := HandleSubTD(*hc)
-			return err
-		},
-	}
-}
-
-func SubEventsCommand(hc **consumer.Consumer) *cli.Command {
-	return &cli.Command{
-		Name:      "subev",
-		Usage:     "SubscribeEvent to Thing events",
-		ArgsUsage: "[<thingID> [<key>]]",
-		Category:  "pubsub",
-		Action: func(cCtx *cli.Context) error {
+		Action: func(ctx context.Context, cmd *cli.Command) error {
 			thingID := ""
 			key := ""
-			if cCtx.NArg() > 0 {
-				thingID = cCtx.Args().Get(0)
+			if cmd.NArg() > 0 {
+				thingID = cmd.Args().Get(0)
 			}
-			if cCtx.NArg() > 1 {
-				key = cCtx.Args().Get(1)
+			if cmd.NArg() > 1 {
+				key = cmd.Args().Get(1)
 			}
-			if cCtx.NArg() > 2 {
+			if cmd.NArg() > 2 {
 				return fmt.Errorf("unexpected arguments")
 			}
-
-			err := HandleSubEvents(*hc, thingID, key)
+			dirCl := (*r).GetDirectory()
+			err := HandleSubEvProp((*r).Consumer, dirCl, thingID, key)
 			return err
 		},
 	}
 }
 
-// HandleSubTD subscribes and prints TD publications
-func HandleSubTD(hc *consumer.Consumer) error {
+// HandleSubEvProp subscribes to event and property changes
+func HandleSubEvProp(co *consumer.Consumer, dirCl directory.IDirectoryClient, thingID string, name string) error {
+	fmt.Printf("Subscribing to thingID: '%s', name: '%s'\n\n", thingID, name)
 
-	err := hc.Subscribe(digitwin.ThingDirectoryDThingID, digitwin.ThingDirectoryEventThingUpdated)
-	if err != nil {
-		return err
-	}
-	hc.SetResponseHandler(func(resp *messaging.ResponseMessage) error {
-		// only look for TD events, ignore directed events
-		if resp.Name != digitwin.ThingDirectoryEventThingUpdated {
-			return nil
-		}
+	rowFormat := "%-14.14s %-20.20s %-20.20s %-20.20s %-12.12s %-30.30s %-40.40s\n"
+	fmt.Printf(rowFormat, "Time", "Sender ID", "ThingID", "Title", "Type", "Affordance Name", "Value")
+	fmt.Printf(rowFormat, "----", "---------", "-------", "-----", "----", "---------------", "-----")
 
-		var tdi td.TD
-		//fmt.Printf("%s\n", event.ValueJSON)
-		err := resp.Decode(&tdi)
+	err := co.Subscribe(thingID, name)
+	err = co.ObserveProperty(thingID, name)
+	co.SetNotificationHook(func(msg *msg.NotificationMessage) {
+		var tdoc *wot.TD
 
-		if err == nil {
-			modifiedTime, _ := dateparse.ParseAny(tdi.Modified) // can be in any TZ
-			timeStr := utils.FormatMSE(modifiedTime.UnixMilli(), false)
-			fmt.Printf("%-20.20s %-35.35s %-30.30s %-30.30s %-30.30s\n",
-				"", resp.ThingID, tdi.Title, tdi.AtType, timeStr)
-		}
-		return nil
-	})
-	fmt.Printf("Sender ID            Thing ID                            Title                          @type                          Timestamp                       \n")
-	fmt.Printf("-------------------  ----------------------------------  -----------------------------  -----------------------------  ------------------------------\n")
-
-	time.Sleep(time.Hour * 24)
-	return nil
-}
-
-// HandleSubEvents subscribes and prints events
-func HandleSubEvents(hc *consumer.Consumer, thingID string, name string) error {
-	fmt.Printf("Subscribing to  thingID: '%s', name: '%s'\n\n", thingID, name)
-
-	fmt.Printf("Time             Agent ID        Thing ID                       Event Name                     Value\n")
-	fmt.Printf("---------------  --------------- -----------------------------  -----------------------------  ---------\n")
-
-	err := hc.Subscribe(thingID, name)
-	hc.SetNotificationHandler(func(msg *messaging.NotificationMessage) {
+		tdoc, _ = dirCl.GetTD(msg.ThingID)
 		createdTime, _ := dateparse.ParseAny(msg.Timestamp)
-		timeStr := createdTime.Format("15:04:05.000")
+		timeStr := createdTime.Local().Format("15:04:05.000")
 
+		// FIXME: json unmarshals integers as float
 		valueStr := msg.ToString(0)
 
-		//if msg.Name == vocab.EventNameProperties {
-		//	var props map[string]interface{}
-		//	_ = utils.DecodeAsObject(msg.Data, &props)
-		//
-		//	valueStr = fmt.Sprintf("%d properties", len(props))
-		//
-		//	// if its only a single property then show the value
-		//	if len(props) == 1 {
-		//		for key, val := range props {
-		//			valueStr = fmt.Sprintf("{%s=%v}", key, val)
-		//		}
-		//	}
-		//}
-		if msg.ThingID == digitwin.ThingDirectoryDThingID &&
-			msg.Name == digitwin.ThingDirectoryEventThingUpdated {
-			var tdi td.TD
+		// Make a TD presentable
+		if msg.ThingID == directory.DirectoryServiceCellType &&
+			msg.Name == directory.ThingUpdatedEvent {
+			var tdoc2 wot.TD
 			tdJSON := msg.ToString(0)
-			_ = jsoniter.UnmarshalFromString(tdJSON, &tdi)
-			valueStr = fmt.Sprintf("{title:%s, type:%s, nrProps=%d, nrEvents=%d, nrActions=%d}",
-				tdi.Title, tdi.AtType, len(tdi.Properties), len(tdi.Events), len(tdi.Actions))
+			_ = jsoniter.UnmarshalFromString(tdJSON, &tdoc2)
+			valueStr = fmt.Sprintf("{ID: %s, title:%s, nrProps=%d, nrEvents=%d, nrActions=%d}",
+				tdoc2.ID, tdoc2.Title, len(tdoc2.Properties), len(tdoc2.Events), len(tdoc2.Actions))
 		}
 
-		fmt.Printf("%-16.16s %-15.15s %-30.30s %-30.30s %-40.40s\n",
-			timeStr, "", msg.ThingID, msg.Name, valueStr)
+		title := "?"
+		if tdoc != nil {
+			title = tdoc.Title
+		}
+
+		fmt.Printf(rowFormat, timeStr, msg.SenderID, msg.ThingID, title, msg.AffordanceType, msg.Name, valueStr)
 	})
 	if err != nil {
 		return err

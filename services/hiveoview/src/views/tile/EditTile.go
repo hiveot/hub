@@ -7,9 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hiveot/hivekit/go/api/msg"
 	"github.com/hiveot/hivekit/go/utils"
-	"github.com/hiveot/hub/lib/consumedthing"
-	"github.com/hiveot/hub/lib/messaging"
 	"github.com/hiveot/hub/services/hiveoview/src"
 	"github.com/hiveot/hub/services/hiveoview/src/session"
 	"github.com/hiveot/hub/services/hiveoview/src/views/app"
@@ -21,10 +20,11 @@ const RenderEditTileTemplate = "EditTile.gohtml"
 type EditTileTemplateData struct {
 	Dashboard session.DashboardModel
 	Tile      session.DashboardTile
-	// Values of the tile sources by sourceID (affType/thingID/name)
-	// FIXME: used consumed thing directory to get values?
-	ctDir *consumedthing.ConsumedThingsDirectory
-	//Values map[string]*consumedthing.InteractionOutput
+
+	// session provides the interaction output
+	sess *session.WebClientSession
+
+	//Values map[string]*consumer.InteractionOutput
 	// human labels for each tile type
 	TileTypeLabels map[string]string
 
@@ -33,7 +33,7 @@ type EditTileTemplateData struct {
 	SubmitEditTilePath          string // submit the edited tile
 }
 
-func (data EditTileTemplateData) GetTypeLabel(typeID string) string {
+func (data *EditTileTemplateData) GetTypeLabel(typeID string) string {
 	label, found := session.TileTypesLabels[typeID]
 	if !found {
 		return typeID
@@ -41,31 +41,23 @@ func (data EditTileTemplateData) GetTypeLabel(typeID string) string {
 	return label
 }
 
-func (data EditTileTemplateData) GetUpdated(tileSource session.TileSource) string {
-	ct, err := data.ctDir.Consume(tileSource.ThingID)
-	if err != nil {
+func (data *EditTileTemplateData) GetUpdated(tileSource session.TileSource) string {
+
+	iout := data.sess.GetOutput(tileSource.ThingID, tileSource.AffordanceType, tileSource.Name)
+	if iout == nil {
 		return ""
 	}
-	iout := ct.GetValue(tileSource.AffordanceType, tileSource.Name)
-	if iout != nil {
-		return utils.FormatAge(iout.Timestamp)
-		//return utils.FormatDateTime(iout.Timestamp, "S")
-	}
-	return ""
+	//return utils.FormatDateTime(iout.Timestamp, "S")
+	return utils.FormatAge(iout.Timestamp)
 }
 
 // GetValue returns the value of a tile source
 func (data EditTileTemplateData) GetValue(tileSource session.TileSource) string {
-	ct, err := data.ctDir.Consume(tileSource.ThingID)
-	if err != nil {
-		// should never happen, but just in case
-		return err.Error()
+	iout := data.sess.GetOutput(tileSource.ThingID, tileSource.AffordanceType, tileSource.Name)
+	if iout == nil {
+		return ""
 	}
-	iout := ct.GetValue(tileSource.AffordanceType, tileSource.Name)
-	if iout != nil {
-		return iout.ToString()
-	}
-	return ""
+	return iout.ToString()
 }
 
 // RenderEditTile renders the Tile editor dialog
@@ -80,9 +72,9 @@ func RenderEditTile(w http.ResponseWriter, r *http.Request) {
 	if ctc.tileID == "" {
 		ctc.tileID = shortid.MustGenerate()
 	}
-	ctDir := sess.GetConsumedThingsDirectory()
+	// ctDir := sess.GetConsumedThingsDirectory()
 	data := EditTileTemplateData{
-		ctDir:                       ctDir,
+		sess:                        sess,
 		Dashboard:                   ctc.dashboard,
 		Tile:                        ctc.tile,
 		TileTypeLabels:              session.TileTypesLabels,
@@ -163,7 +155,7 @@ func SubmitEditTile(w http.ResponseWriter, r *http.Request) {
 			parts := strings.Split(s, "/")
 			if len(parts) >= 3 {
 				tileSource := session.TileSource{
-					AffordanceType: messaging.AffordanceType(parts[0]),
+					AffordanceType: msg.AffordanceType(parts[0]),
 					ThingID:        parts[1],
 					Name:           parts[2],
 					Title:          sourceTitle,

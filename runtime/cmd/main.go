@@ -1,14 +1,13 @@
 package main
 
 import (
-	"flag"
 	"fmt"
+	"log/slog"
 	"os"
-	"time"
 
-	"github.com/hiveot/hub/lib/logging"
-	"github.com/hiveot/hub/lib/plugin"
-	"github.com/hiveot/hub/runtime"
+	"github.com/hiveot/hivekit/go/api"
+	"github.com/hiveot/hivekit/go/utils"
+	"github.com/hiveot/hub/runtime/pkg"
 )
 
 // Launch the hub digital twin runtime.
@@ -18,40 +17,28 @@ import (
 //
 // This runs
 func main() {
-	flag.Usage = func() {
-		fmt.Println("Usage: runtime [options]")
-		fmt.Println()
-		fmt.Println("Options:")
-		flag.PrintDefaults()
-		fmt.Println()
-	}
-	env := plugin.GetAppEnvironment("", true)
-	logging.SetLogging(env.LogLevel, "")
-	fmt.Println("home: ", env.HomeDir)
-	if len(flag.Args()) > 0 {
-		println("ERROR: No arguments expected.")
-		fmt.Println("Options:")
-		flag.PrintDefaults()
-		os.Exit(1)
-	}
 
-	// Initialize the runtime configuration, directories and load keys and certificates
-	cfg := runtime.NewRuntimeConfig()
-	r := runtime.NewRuntime(cfg)
-	err := r.Start(&env)
+	env := api.NewAppEnvironment("", true)
+	env.AppID = "runtime"
+	env.Print(1)
+	utils.SetLogging(env.LogLevel, "")
+
+	hub, f, err := pkg.NewHubRuntime(env)
 	if err != nil {
-		println("Starting hivot runtime failed: ", err.Error())
+		slog.Error("Runtime startup failed", "err", err.Error())
 		os.Exit(1)
 	}
+	hub.Start()
+
+	fmt.Printf("main: homeDir: %s\n", env.HomeDir)
+	fmt.Printf("main: Hub is running and listening on '%v'\n", f.GetConnectURLs())
 
 	// Startup Successful
 	// wait until signal
-	plugin.WaitForSignal()
+	utils.WaitForSignal()
 
 	println("Graceful shutdown of Runtime")
 
-	r.Stop()
+	hub.Stop()
 
-	// give background tasks time to stop
-	time.Sleep(time.Millisecond * 100)
 }
