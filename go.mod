@@ -8,7 +8,7 @@ replace github.com/hiveot/hivekit/go => ../hivekit/go
 require (
 	aidanwoods.dev/go-paseto v1.6.0
 	github.com/araddon/dateparse v0.0.0-20210429162001-6b43995a97de
-	github.com/go-chi/chi/v5 v5.3.2
+	github.com/go-chi/chi/v5 v5.4.0
 	github.com/hiveot/hivekit/go v0.0.0-20260611173351-7d454381a432
 	github.com/huin/goupnp v1.3.0
 	github.com/json-iterator/go v1.1.12
