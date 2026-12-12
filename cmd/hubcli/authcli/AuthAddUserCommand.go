@@ -140,7 +140,7 @@ func HandleAddUser(
 	newPassword := GeneratePassword(9, true)
 	authnAdmin := authn_client.NewAuthnAdminClient("", r.Consumer)
 
-	token, err := authnAdmin.AddClient(loginID, displayName, api.ClientRoleViewer)
+	token, err := authnAdmin.AddClient(loginID, displayName, role)
 	if err == nil {
 		err = authnAdmin.SetClientPassword(loginID, newPassword)
 	}
@@ -159,7 +159,7 @@ func HandleAddUser(
 		println("User " + loginID + " added successfully. Temp password: " + newPassword)
 	} else {
 		// no need to show the given password
-		fmt.Println("User " + loginID + " added successfully")
+		fmt.Println("User " + loginID + " with role " + role + " added successfully.")
 	}
 	return err
 }

@@ -1,0 +1,69 @@
+package weather
+
+import (
+	"github.com/hiveot/hivekit/go/api"
+	"github.com/hiveot/hivekit/go/api/wot"
+)
+
+const WeatherServiceCellType = "weather"
+
+// property name of the location polling interval [sec]
+const PropNamePollInterval = "pollInterval"
+
+// property name of the location weather provider
+const PropNameWeatherProvider = "weatherProvider"
+
+// WeatherLocationDefaults holds the default values for a new location
+type LocationDefaults struct {
+
+	// Default polling interval for current weather in seconds
+	PollInterval int `yaml:"defaultCurrentInterval,omitempty"`
+
+	// WindSpeedUnits string `yaml:"windSpeedUnits,omitempty"`
+
+	// Minimum allowable polling interval for current weather in seconds
+	MinCurrentInterval  int `yaml:"minCurrentInterval,omitempty"`
+	MinForecastInterval int `yaml:"minForecastInterval,omitempty"`
+}
+
+// NewWeatherConfig creates a new default weather binding configuration
+// LocationConfig holds the configuration for a weather location
+// A location can be added through the binding config.
+// (future plan is to allow managing locations using actions)
+type LocationConfig struct {
+	// ThingID and description of the location
+	// ID          string `yaml:"ID,omitempty"`
+	Description string `yaml:"description,omitempty"`
+	Latitude    string `yaml:"latitude"`
+	Longitude   string `yaml:"longitude"`
+	Title       string `yaml:"name"`
+
+	// Enable/disable polling current weather for this location (and send events on changes)
+	// In most cases you'd want this enabled.
+	PollingEnabled bool `yaml:"currentEnabled,omitempty"`
+	// override nr of seconds interval to poll current weather
+	PollingInterval int `yaml:"currentInterval,omitempty"`
+
+	// ProviderID optionally overrides the default provider
+	ProviderID string `yaml:"providerID,omitempty"`
+}
+
+// Location Thing
+type IWeatherLocation interface {
+	api.IHiveCell
+
+	// Obtain the TD for the location
+	CreateTD() *wot.TD
+
+	// Nudge the location with a heartbeat
+	// The location can use this to determine if a poll is needed
+	HeartBeat()
+
+	// Force a poll of the current weather
+	Poll() error
+
+	// Update or add a location if it doesnt exist.
+	// Optionally include a provider if the location's provider has changed.
+	// The location republishes its attributes to reflect the new configuration.
+	UpdateLocation(newloc *LocationConfig, provider IWeatherProvider) error
+}

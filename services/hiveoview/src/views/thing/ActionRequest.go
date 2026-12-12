@@ -10,7 +10,6 @@ import (
 	"github.com/araddon/dateparse"
 	"github.com/go-chi/chi/v5"
 	"github.com/hiveot/hivekit/go/api/msg"
-	"github.com/hiveot/hivekit/go/api/vocab"
 	"github.com/hiveot/hivekit/go/api/wot"
 	"github.com/hiveot/hivekit/go/cells/consumer"
 	"github.com/hiveot/hivekit/go/utils"
@@ -244,10 +243,11 @@ func SubmitActionRequest(w http.ResponseWriter, r *http.Request) {
 	if actionAff.Output != nil {
 		unit := actionAff.Output.Unit
 		if unit != "" {
-			unitInfo, found := vocab.UnitClassesMap[unit]
-			if found {
-				unitSymbol = unitInfo.Symbol
-			}
+			// unitInfo, found := vocab.UnitClassesMap[unit]
+			// if found {
+			// unitSymbol = unitInfo.Symbol
+			// }
+			unitSymbol = unit
 		}
 	}
 

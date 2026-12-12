@@ -1,6 +1,9 @@
 package weather
 
-import "github.com/hiveot/hivekit/go/api/vocab"
+import (
+	"github.com/hiveot/hivekit/go/api/msg"
+	"github.com/hiveot/hivekit/go/api/vocab"
+)
 
 // List of standard weather parameter IDs
 const (
@@ -19,8 +22,10 @@ const (
 	Snow                     = vocab.PropEnvSnow            // mm/hour
 	SnowDepth                = "snow_depth"                 // cm
 	Temperature              = vocab.PropEnvTemperature     // celcius
-	WeatherCode              = vocab.PropEnvWeatherCode     // m/s
+	UVIndex                  = "uv_index"
 	Visibility               = vocab.PropEnvVisibility
+	WeatherCode              = vocab.PropEnvWeatherCode   // wmo code
+	WeatherDescription       = vocab.PropEnvWeatherDescr  // wmo description
 	WindGusts10M             = vocab.PropEnvWindGusts     // ms/s
 	WindDirection10M         = vocab.PropEnvWindDirection // 0-359 degrees
 	WindHeading10M           = vocab.PropEnvWindHeading   // 0-359 degrees
@@ -37,23 +42,38 @@ const (
 	WindSpeedUnit     = vocab.UnitMeterPerSecond
 )
 
-// CurrentWeather holds the response data for the current weather (non-forecast)
-// type CurrentWeather struct {
-// 	Temperature         string `json:"temperature"`
-// 	Humidity            string `json:"humidity"`
-// 	AtmoPressureMsl     string `json:"pressureMsl"`
-// 	AtmoPressureSurface string `json:"pressureSurface"`
-// 	CloudCover          string `json:"cloudCover"`
-// 	Rain                string `json:"rain"`          // mm/hour
-// 	Snowfall            string `json:"snowfall"`      // mm/hour
-// 	Precipitation       string `json:"precipitation"` // rain or snow
-// 	Showers             string `json:"showers"`
-// 	Updated             string `json:"updated"` // time the weather was updated
-// 	WeatherCode         int    `json:"weatherCode"`
-// 	WindHeading         string `json:"windHeading"` // 0-359 degrees
-// 	WindGusts           string `json:"windGusts"`   // m/s
-// 	WindSpeed           string `json:"windSpeed"`   // m/s
-// }
+// WMO Weather interpretation codes (WW)
+var WeatherCodes = map[string]string{
+	"0":  "Clear sky",
+	"1":  "Mainly clear",
+	"2":  "Partly cloudy",
+	"3":  "Overcast",
+	"45": "Fog",
+	"48": "Depositing rime fog",
+	"51": "Light drizzle",
+	"53": "Moderate drizzle",
+	"55": "Dense drizzle",
+	"56": "Light freezing drizzle",
+	"57": "Dense freezing drizzle",
+	"61": "Slight rain",
+	"63": "Moderate rain",
+	"65": "Heavy rain",
+	"66": "Light freezing rain",
+	"67": "Heavy freezing rain",
+	"71": "Slight snowfall",
+	"73": "Moderate snowfall",
+	"75": "Heavy snowfall",
+	"77": "Snow grains",
+	"80": "Slight rain showers",
+	"81": "Moderate rain showers",
+	"82": "Violent rain showers",
+	"85": "Slight snow showers",
+	"86": "Heavy snow showers",
+	"95": "Thunderstorm",
+	"96": "Thunderstorm with slight hail",
+	"97": "Heavy thunderstorm",
+	"99": "Thunderstorm with heavy hail",
+}
 
 // HourlyWeatherForecast holds the hourly forecast
 type HourlyWeatherForecast struct {
@@ -62,13 +82,29 @@ type HourlyWeatherForecast struct {
 	// how to identify capabilities?
 }
 
+// Definition of available weather parameter as defined by the provider
+// These will be used to generate the TD
+type WeatherParam struct {
+	// Include the parameter in the query of no parameters are specified
+	Default bool
+	// Native ID from the weather provider
+	Native string
+	// Short title of the parameter
+	Title string
+	// Description of the parameter
+	Description string
+	// WoT Datatype
+	DataType string // wot.DataTypeString, ...
+	// Data unit. See also vocab.Unit...
+	Unit string
+}
+
 // Definition of the capabilities of a weather provider
 type ProviderCapabilities struct {
-	// AcceptLatLon accepts location by coordinates
-	AcceptLatLon bool
+	AvailableParams map[string]WeatherParam
 
-	// AcceptCity accepts location by city
-	AcceptCity bool
+	// Default settings for new locations for this provider
+	Defaults LocationDefaults
 
 	// HasCurrentWeather accepts request for current weather
 	HasCurrentWeather bool
@@ -79,14 +115,15 @@ type ProviderCapabilities struct {
 	// list of available parameters for current weather
 	CurrentParameters []string
 
-	// list of available parameters for forecast
+	// list of available parameters for hourly and daily forecast
 	ForecastParameters []string
 }
 
 // Definition to access a weather provider
 type ProviderConfig struct {
 	// ID of the weather provider
-	ID string `yaml:"name"`
+	// ID string `yaml:"id"`
+
 	// Name of the weather provider
 	Name string `yaml:"name"`
 	// The base URL for this weather provider. Defaults to the baked-in URL
@@ -114,11 +151,15 @@ type IWeatherProvider interface {
 	//
 	//	lat, lon coordinates in latitude and longitude
 	//	params list of parameters to retrieve or nil for the common defaults
-	ReadCurrentWeather(lat string, lon string, params []string) (map[string]any, error)
+	//
+	// This returns a map of paramName:value, and the provider reported update interval in seconds
+	ReadCurrentWeather(lat string, lon string, params []string) (map[string]any, int, error)
 
 	// Read the hourly forecast by lat, lon
 	//
 	//	lat, lon coordinates in latitude and longitude
-	//	params list of parameters to retrieve or nil for the common defaults
-	ReadHourlyForecast(lat string, lon string, params []string) (map[string]any, error)
+	//	param  parameters to retrieve
+	//
+	// This returns a map of UTC timestamp:value of the requested parameter
+	ReadHourlyForecast(lat string, lon string, param string) ([]msg.ThingValue, error)
 }

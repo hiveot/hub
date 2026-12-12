@@ -21,13 +21,6 @@ func (svc *WeatherService) CreateBindingTD(serviceID string) *wot.TD {
 	prop.ReadOnly = true
 	prop.Enum = []any{providers.OpenMeteoProviderID}
 
-	prop = tdoc.AddProperty(weather.PropNameWindSpeedUnits, "Wind Speed Units",
-		"The units for wind speed",
-		wot.DataTypeString)
-	prop.Default = vocab.UnitMeterPerSecond
-	prop.ReadOnly = true
-	prop.DataSchema.SetEnumAsStrings([]string{vocab.UnitMeterPerSecond, vocab.UnitKilometerPerHour, vocab.UnitMilesPerHour})
-
 	action := tdoc.AddAction(weather.UpdateLocationAction, "Add/Update Location", "Add or update a location", &wot.DataSchema{
 		Title:  "Location configuration",
 		Type:   wot.DataTypeObject,

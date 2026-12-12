@@ -28,7 +28,7 @@ launcher: .FORCE ## Launcher of plugins
 
 # --- protocol bindings
 
-bindings:  ipnet isy99x owserver weather zwavejs hiveoview  ## Build the protocol bindings
+bindings:  ipnet isy99x owserver weather  hiveoview  ## Build the protocol bindings
 
 hiveoview: .FORCE ## build the SSR web viewer binding
 	go build -o $(PLUGINS_FOLDER)/$@  services/$@/cmd/main.go
@@ -45,7 +45,7 @@ isy99x: .FORCE ## Build the ISY99x INSTEON protocol binding
 
 owserver: .FORCE ## Build the 1-wire owserver protocol binding
 	go build -o $(PLUGINS_FOLDER)/$@  bindings/$@/cmd/main.go
-	cp bindings/$@/*.yaml $(DIST_FOLDER)/config
+	cp bindings/$@/config/*.yaml $(DIST_FOLDER)/config
 
 weather: .FORCE ## Build the weather service binding
 	go build -o $(PLUGINS_FOLDER)/$@  bindings/$@/cmd/main.go

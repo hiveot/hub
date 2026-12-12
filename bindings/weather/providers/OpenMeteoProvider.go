@@ -9,83 +9,23 @@ import (
 	"os"
 	"strings"
 
+	"github.com/hiveot/hivekit/go/api/msg"
+	"github.com/hiveot/hivekit/go/utils"
 	"github.com/hiveot/hub/bindings/weather"
 	jsoniter "github.com/json-iterator/go"
 )
 
 // TODO: support reading simulation from file for testing
-const OpenMeteoProviderID = "open-meteo"
+const OpenMeteoProviderID = "open-meteo" // used as default provider
 const OpenMeteoBaseURL = "https://api.open-meteo.com/v1/forecast"
-
-// Map of hiveot names to open-meteo parameter names
-var paramNameToOpenMeteo = map[string]string{
-	weather.CloudCover:       "cloud_cover",
-	weather.Precipitation:    "precipitation",
-	weather.PressureSealevel: "pressure_msl",
-	weather.Rain:             "rain",
-	weather.Humidity:         "relative_humidity_2m",
-	weather.Showers:          "showers",
-	weather.Snow:             "snowfall",
-	weather.SoilTemperature0: "soil_temperature_0cm",
-	weather.PressureSurface:  "surface_pressure",
-	weather.Temperature:      "temperature_2m",
-	weather.WeatherCode:      "weather_code",
-	weather.WindSpeed10M:     "wind_speed_10m",
-	weather.WindDirection10M: "wind_direction_10m",
-	weather.WindGusts10M:     "wind_gusts_10m",
-}
-
-// The default list of current weather parameters to use if none are specified
-var current_default_params = []string{
-	weather.Humidity,
-	weather.PressureSealevel,
-	weather.Precipitation,
-	weather.Showers,
-	weather.Rain,
-	weather.Temperature,
-	weather.WindDirection10M,
-	weather.WindGusts10M,
-	weather.WindSpeed10M,
-	weather.WeatherCode,
-}
-
-// available properties for current weather
-var current_params = append(current_default_params,
-	weather.CloudCover,
-	weather.PressureSurface,
-	weather.Visibility,
-)
-
-// The default list of forecasted weather parameters to use if none are specified
-var forecast_default_params = []string{
-	weather.Humidity,
-	weather.PressureSealevel,
-	weather.Precipitation,
-	weather.Showers,
-	weather.Temperature,
-	weather.WindDirection10M,
-	weather.WindGusts10M,
-	weather.WindSpeed10M,
-	weather.WeatherCode,
-}
-
-var forecast_params = append(forecast_default_params,
-	weather.CloudCover,
-	weather.PrecipitationProbability,
-	weather.PressureSurface,
-	weather.SnowDepth,
-	weather.SoilTemperature0,
-	weather.Visibility,
-)
 
 // OpenMeteoProvider implementing IWeatherProvider
 type OpenMeteoProvider struct {
 	baseURL string
 
 	capabilities *weather.ProviderCapabilities
-	// map to convert parameter names to open-meteo names
-	paramNamesToOpenMeteo map[string]string
-	// map to convert parameter names from open-meteo names
+
+	// map to convert open-meteo to standardized parameter names
 	paramNamesFromOpenMeteo map[string]string
 }
 
@@ -105,15 +45,27 @@ func (svc *OpenMeteoProvider) GetName() string {
 	return "Open-Meteo"
 }
 
-// ReadCurrent requests the current weather from Open-Meteo provider
-func (svc *OpenMeteoProvider) ReadCurrentWeather(
-	lat string, lon string, params []string) (map[string]any, error) {
+// readWeather requests the weather from Open-Meteo provider.
+// The current/forecast request details are provided in the queryParams.
+//
+//	lat, lon are the location's coordinates
+//	forecastType "current", "hourly", "daily"
+//	params is a list of hiveot parameters to read that will be converted
+//	 to open-meteo. The names in the result will be converted back from open-meteo
+//	 back to standard names.
+//
+// This returns the raw weather result as a JSON object and a map of requested
+// values where the keys are the requested parameters:
+//   - for current weather this is a map of parameter:value
+//   - for forecast this is a map with "time" and each params,
+//     where each is an array of timestamps and parameter values.
+func (svc *OpenMeteoProvider) readWeather(
+	lat string, lon string, forecastType string, params []string) (
+	weatherResult map[string]any, paramValues map[string]any, err error) {
 
 	var rawWeather []byte
-
-	if params == nil {
-		params = current_default_params
-	}
+	// todo use configured units
+	var unitsParams = "&wind_speed_unit=ms&temperature_unit=celsius&precipitation_unit=mm"
 
 	// Simulation file
 	if strings.HasPrefix(svc.baseURL, "file://") {
@@ -121,102 +73,177 @@ func (svc *OpenMeteoProvider) ReadCurrentWeather(
 		buffer, err := os.ReadFile(filename)
 		if err != nil {
 			slog.Error("Unable to read meteo file", "err", err, "filename", filename)
-			return nil, err
+			return nil, nil, err
 		}
 		rawWeather = buffer
 	} else {
-		// http request
-		// create the list of fields to query
+		// convert standard weather parameter names to openmeteo names
 		meteo_fields := make([]string, 0, len(params))
 		for _, propName := range params {
-			fieldName, _ := svc.paramNamesToOpenMeteo[propName]
-			meteo_fields = append(meteo_fields, fieldName)
+			paramInfo, found := svc.capabilities.AvailableParams[propName]
+			if found {
+				meteo_fields = append(meteo_fields, paramInfo.Native)
+			}
 		}
-		currentFields := fmt.Sprintf("&current=%s", strings.Join(meteo_fields, ","))
-		timezone := "America/Los_Angeles"
-
-		reqURL := fmt.Sprintf(svc.baseURL+"?timezone=%s&latitude=%s&longitude=%s"+
-			// units are hard coded for now
-			"&wind_speed_unit=ms&temperature_unit=celsius&precipitation_unit=mm"+
-			"&models=gem_seamless"+
-			"&current=%s",
-			timezone, lat, lon, currentFields)
+		fieldParams := strings.Join(meteo_fields, ",")
+		// query results are in UTC timezone
+		reqURL := fmt.Sprintf("%s?timezone=GMT&latitude=%s&longitude=%s&models=%s",
+			svc.baseURL, lat, lon, "gem_seamless")
+		reqURL += fmt.Sprintf("%s&%s=%s", unitsParams, forecastType, fieldParams)
 
 		req, _ := http.NewRequest("GET", reqURL, nil)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		rawWeather, err = io.ReadAll(resp.Body)
 	}
 	weatherJson := make(map[string]any)
-	err := jsoniter.Unmarshal(rawWeather, &weatherJson)
+	err = jsoniter.Unmarshal(rawWeather, &weatherJson)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// handle open-meteo error
 	_, found := weatherJson["error"]
 	if found {
 		reason, _ := weatherJson["reason"].(string)
-		slog.Error("Open-Meteo error:",
-			"err", reason)
+		slog.Info("readWeather: openmeteo returned an error response", "err", reason)
 		err = errors.New(reason)
-		return nil, err
+		return nil, nil, err
 	}
 	// convert openmeteo names to hiveot names
-	currentWeather := weatherJson["current"].(map[string]interface{})
-	weatherValues := make(map[string]any)
-	for k, v := range currentWeather {
-		paramName, found := svc.paramNamesFromOpenMeteo[k]
-		if !found {
-			// fall back to the unknown key
-			paramName = k
+	weatherResult = weatherJson[forecastType].(map[string]interface{})
+
+	paramValues = make(map[string]any)
+	// only include the requested parameters in the result values
+	for _, paramName := range params {
+		var paramValue any
+		meteoName, found := svc.capabilities.AvailableParams[paramName]
+		if found {
+			paramValue, found = weatherResult[meteoName.Native]
 		}
-		weatherValues[paramName] = v
+		if !found {
+			continue
+		}
+		paramValues[paramName] = paramValue
+
+		// include the weather description if this is a weather code
+		// if paramName == weather.WeatherCode {
+		// key := utils.DecodeAsString(paramValue, 5)
+		// weatherValues[weather.WeatherDescription] = weather.WeatherCodes[key]
+		// }
 	}
-	return weatherValues, nil
+	// // the current forecast has a single time field
+	// if forecastType == "current" {
+	// 	tsResult, _ := weatherResult["time"]
+	// 	tsString := utils.DecodeAsString(tsResult, 0)
+	// 	timestamps = []string{tsString}
+	// } else {
+	// 	// forecasts have an array of timestamps
+	// 	// FIXME: this is not crash proof
+	// 	tsRaw, _ := weatherResult["time"].([]any)
+	// 	timestamps = make([]string, 0, len(tsRaw))
+	// 	for _, v := range tsRaw {
+	// 		timestamps = append(timestamps, v.(string))
+	// 	}
+	// }
+	// return timestamps, weatherValues, nil
+	return weatherResult, paramValues, nil
 }
 
-func (svc *OpenMeteoProvider) ReadHourlyForecast(lat string, lon string, params []string) (
-	map[string]any, error) {
+// ReadCurrent requests the current weather from Open-Meteo provider
+// open-meteo updates its current weather in 15min intervals.
+func (svc *OpenMeteoProvider) ReadCurrentWeather(
+	lat string, lon string, params []string) (
+	paramValues map[string]any, interval int, err error) {
 
 	if params == nil {
-		params = forecast_default_params
+		params = svc.capabilities.CurrentParameters
 	}
-	return nil, errors.New("not yet implemented")
+	slog.Info("ReadCurrentWeather",
+		slog.String("lat", lat), slog.String("lon", lon), slog.Int("nrParams", len(params)))
+
+	weatherResult, paramValues, err := svc.readWeather(lat, lon, "current", params)
+	if err != nil {
+		slog.Info("ReadCurrentWeather <- failed", "err", err.Error())
+		return nil, 0, err
+	}
+	timestamp, _ := weatherResult["time"]
+	_ = timestamp
+	intervalAny, _ := weatherResult["interval"]
+	if intervalAny != nil {
+		interval = utils.DecodeAsInt(intervalAny)
+	}
+
+	// this includes the params and a timestamp
+	slog.Info("ReadCurrentWeather <- result", slog.Int("nrParams", len(paramValues)))
+	return paramValues, interval, nil
+}
+
+func (svc *OpenMeteoProvider) ReadHourlyForecast(lat string, lon string, param string) (
+	[]msg.ThingValue, error) {
+
+	if param == "" {
+		return nil, fmt.Errorf("Missing parameter")
+	}
+	slog.Info("ReadHourlyForecast",
+		slog.String("lat", lat), slog.String("lon", lon), "param", param)
+
+	// weatherResults holds an array of timestamps
+	// while paramValues holds an array of corresponding values for 'param' of type any
+	weatherResult, paramValues, err := svc.readWeather(lat, lon, "hourly", []string{param})
+	if err != nil {
+		slog.Info("ReadCurrentWeather <- failed", "err", err.Error())
+		return nil, err
+	}
+	timestamps, ok := weatherResult["time"].([]any)
+	forecastValues, ok2 := paramValues[param].([]any)
+	if !ok || !ok2 {
+		err = fmt.Errorf("ReadHourlyForecast: Unable to convert weather forecast values")
+	}
+	tvList := make([]msg.ThingValue, 0, len(timestamps))
+	for i, ts := range timestamps {
+		raw := forecastValues[i]
+		tsString, _ := ts.(string)
+		tv := msg.NewThingValue(raw, tsString, "") // todo unit
+		tvList = append(tvList, *tv)
+	}
+	slog.Info("ReadCurrentWeather <- result", slog.Int("nrValues", len(tvList)))
+	return tvList, nil
 }
 
 // NewOpenMeteoProvider creates a new instance of the open-meteo weather provider
 func NewOpenMeteoProvider() *OpenMeteoProvider {
-	// determine the list of weather properties for current weather and hourly forecast
-	// currentParams := make([]string, 0, len(currentPropMap))
-	// for _, v := range currentPropMap {
-	// 	currentParams = append(currentParams, v)
-	// }
-	// forecastParams := make([]string, 0, len(forecastPropMap))
-	// for _, v := range forecastPropMap {
-	// 	forecastParams = append(forecastParams, v)
-	// }
+
+	// map for converting openmeteo to standardized parameters and obtain the defaults
+	// to query from the same map.
+	forecast_default_params := make([]string, 0)
+	paramNameFromOpenMeteo := make(map[string]string)
+	availableParams := OpenMeteoWeatherParams
+	for k, v := range availableParams {
+		paramNameFromOpenMeteo[v.Native] = k
+		if v.Default {
+			forecast_default_params = append(forecast_default_params, k)
+		}
+	}
 	cap := &weather.ProviderCapabilities{
-		AcceptLatLon:       true,
-		AcceptCity:         false,
+		Defaults: weather.LocationDefaults{
+			PollInterval:        15 * 60,
+			MinCurrentInterval:  5 * 60,
+			MinForecastInterval: 10 * 60,
+			// WindSpeedUnits:      "ms", // meters per second
+		},
 		HasHourlyForecast:  true,
 		HasCurrentWeather:  true,
-		CurrentParameters:  current_params,
-		ForecastParameters: forecast_params,
-	}
-
-	// map for converting openmeteo to hiveot parameters
-	paramNameFromOpenMeteo := make(map[string]string)
-	for k, v := range paramNameToOpenMeteo {
-		paramNameFromOpenMeteo[v] = k
+		CurrentParameters:  forecast_default_params,
+		ForecastParameters: forecast_default_params,
+		AvailableParams:    availableParams,
 	}
 	// last, create the provider
 	provider := &OpenMeteoProvider{
 		baseURL:                 OpenMeteoBaseURL,
 		capabilities:            cap,
 		paramNamesFromOpenMeteo: paramNameFromOpenMeteo,
-		paramNamesToOpenMeteo:   paramNameToOpenMeteo,
 	}
 	var _ weather.IWeatherProvider = provider // interface check
 

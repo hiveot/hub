@@ -1,12 +1,14 @@
 package weather_test
 
 import (
-	"fmt"
+	"log/slog"
 	"os"
 	"path"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/hiveot/hivekit/go/api/msg"
 	"github.com/hiveot/hivekit/go/cells/consumer"
 	"github.com/hiveot/hivekit/go/testenv"
 	"github.com/hiveot/hivekit/go/utils"
@@ -17,23 +19,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var testLocation1 = weather.LocationConfig{
-	ID:             "Vancouver-1",
-	Title:          "Vancouver",
-	Latitude:       "49.286",
-	Longitude:      "-123.182",
-	CurrentEnabled: true,
-	HourlyEnabled:  true,
-}
-var testLocation2 = weather.LocationConfig{
-	ID:             "Amsterdam-1",
-	Title:          "Amsterdam, NL",
-	Latitude:       "52.375009",
-	Longitude:      "4.895107",
-	CurrentEnabled: true,
-	HourlyEnabled:  true,
-}
+const location1ID = "Vancouver-1"
+const location2ID = "Amsterdam-1"
 
+var locations = map[string]weather.LocationConfig{
+	location1ID: {
+		Title:          "Vancouver",
+		Latitude:       "49.286",
+		Longitude:      "-123.182",
+		PollingEnabled: true,
+	},
+	location2ID: {
+		Title:          "Amsterdam, NL",
+		Latitude:       "52.375009",
+		Longitude:      "4.895107",
+		PollingEnabled: true,
+	},
+}
 var storePath string
 var tempFolder string
 
@@ -63,19 +65,41 @@ func TestStartStop(t *testing.T) {
 	svc, err := weather_pkg.NewWeatherService("", storePath, &weatherConfig)
 	require.NoError(t, err)
 
-	require.NoError(t, err)
+	// dont blow up
+	svc.Start()
+
 	// give heartbeat time to run
 	time.Sleep(time.Millisecond * 1)
-
 	svc.Stop()
 }
 
-func TestPollFromService(t *testing.T) {
+func TestCreateLocationTD(t *testing.T) {
 	t.Logf("---%s---\n", t.Name())
 
+	// the default config creates a TD with weather events
 	var weatherConfig = weather.NewWeatherConfig()
-	weatherConfig.Locations[testLocation1.ID] = testLocation1
-	weatherConfig.Locations[testLocation2.ID] = testLocation2
+	weatherConfig.Locations = locations
+
+	testEnv := testenv.NewTestEnv(true)
+	storePath := testEnv.Env.GetStorageDir("weather")
+
+	svc, err := internal.NewWeatherService("", storePath, &weatherConfig)
+	require.NoError(t, err)
+	// svc.Start()
+
+	locThing, found := svc.GetLocation(location1ID)
+	require.True(t, found, "location thing not found")
+	locTD := locThing.CreateTD()
+	assert.Greater(t, len(locTD.Events), 5, "Expected more weather events in TD")
+
+}
+
+func TestHeartbeat(t *testing.T) {
+	t.Logf("---%s---\n", t.Name())
+	var evCount atomic.Int32
+
+	var weatherConfig = weather.NewWeatherConfig()
+	weatherConfig.Locations = locations
 
 	testEnv := testenv.NewTestEnv(true)
 	storePath := testEnv.Env.GetStorageDir("weather")
@@ -83,28 +107,28 @@ func TestPollFromService(t *testing.T) {
 	svc, err := internal.NewWeatherService("", storePath, &weatherConfig)
 	require.NoError(t, err)
 
-	// give heartbeat time to run
-	time.Sleep(time.Millisecond * 1)
+	// a consumer for receiving weather events
+	co := consumer.NewConsumer("", func(notif *msg.NotificationMessage) {
+		evCount.Add(1)
+	}, svc)
+	_ = co
+	svc.Start()
+	defer svc.Stop()
 
-	// the simulation file contains the open-meteo response
-	// todo
-	t1 := time.Now()
+	// give heartbeat time to run and poll current weather
+	time.Sleep(time.Millisecond * 500)
 
-	err = svc.Poll()
-	assert.NoError(t, err)
-	t2 := time.Now()
-	duration := t2.Sub(t1)
-	fmt.Printf("Duration: %d msec\n", duration.Milliseconds())
+	slog.Info("Test complete", "event count", evCount.Load())
 
-	svc.Stop()
+	assert.Greater(t, evCount.Load(), int32(4), "Did not receive weather events")
 }
 
-func TestDisableCurrent(t *testing.T) {
+func TestPollInterval(t *testing.T) {
 	t.Logf("---%s---\n", t.Name())
 
 	var weatherConfig = weather.NewWeatherConfig()
-	weatherConfig.Locations[testLocation1.ID] = testLocation1
-	weatherConfig.Locations[testLocation2.ID] = testLocation2
+	var newInterval = 300
+	weatherConfig.Locations = locations
 
 	svc, err := internal.NewWeatherService("", storePath, &weatherConfig)
 
@@ -113,12 +137,15 @@ func TestDisableCurrent(t *testing.T) {
 	// give heartbeat time to run
 	time.Sleep(time.Millisecond * 1)
 
-	co1 := consumer.NewConsumer("testDisableCurrent", nil, svc)
+	co1 := consumer.NewConsumer("testPollIntervalConsumer", nil, svc)
 	defer co1.Stop()
 
-	thingID := testLocation1.ID
-	err = co1.WriteProperty(thingID, weather.PropNameCurrentEnabled, false, true)
+	err = co1.WriteProperty(location1ID, weather.PropNamePollInterval, newInterval, true)
 	require.NoError(t, err)
+
+	val, err := co1.ReadProperty(location1ID, weather.PropNamePollInterval)
+	require.NoError(t, err)
+	require.Equal(t, newInterval, val.Integer())
 
 	err = svc.Poll()
 	assert.NoError(t, err)

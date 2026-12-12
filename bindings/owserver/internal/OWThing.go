@@ -96,13 +96,13 @@ func (owt *StandardOWThing) CreateTD() *wot.TD {
 
 			prop = tdoc.AddProperty(attrID, title, attrInfo.Description, dataType).SetAtType(propType)
 			unit := attrInfo.Unit
-			if attr.Unit != "" {
-				unitID, found := UnitNameVocab[attr.Unit]
-				if found {
-					unitInfo := vocab.UnitClassesMap[unitID]
-					unit = unitInfo.Symbol
-				}
-			}
+			// if attr.Unit != "" {
+			// 	unitID, found := UnitNameVocab[attr.Unit]
+			// 	if found {
+			// 		unitInfo := vocab.UnitClassesMap[unitID]
+			// 		unit = unitInfo.Symbol
+			// 	}
+			// }
 			prop.Unit = unit
 			// non-sensors are attributes. Writable attributes are configuration.
 			prop.ReadOnly = !attr.Writable

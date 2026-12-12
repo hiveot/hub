@@ -27,7 +27,7 @@ var deviceFamilyMap = map[string]DeviceFamilyInfo{
 // family to device type. See also: http://owfs.sourceforge.net/simple_family.html
 // Todo: get from config file so it is easy to update
 var deviceTypeMap = map[string]string{
-	"":   vocab.DeviceGateway,        // Gateway has no family
+	"":   vocab.DeviceGateway,           // Gateway has no family
 	"01": "serialNumber",                // 2401,2411 (1990A): Silicon Serial Number
 	"02": "securityKey",                 // 1425 (1991): multikey 1153bit secure
 	"04": vocab.DeviceTime,              // 2404 (1994): econoram time chip
@@ -442,7 +442,7 @@ var UnitNameVocab = map[string]string{
 	"Millibars":               vocab.UnitMilliBar,
 	"Centigrade":              vocab.UnitCelcius,
 	"Fahrenheit":              vocab.UnitFahrenheit,
-	"InchesOfMercury":         vocab.UnitMercury,
+	"InchesOfMercury":         vocab.UnitInchMercury,
 	"Lux":                     vocab.UnitLux,
 	"Volt":                    vocab.UnitVolt,
 }

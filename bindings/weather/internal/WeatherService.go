@@ -31,7 +31,7 @@ type WeatherService struct {
 	cfg *weather.WeatherConfig
 
 	// active locations
-	locations map[string]*LocationThing
+	locations map[string]*WeatherLocation
 
 	// protect r/w of current weather
 	mux sync.RWMutex
@@ -48,7 +48,7 @@ type WeatherService struct {
 
 // Return a location Thing
 // This returns nil if the location isn't active
-func (svc *WeatherService) GetLocThing(thingID string) (locThing *LocationThing, found bool) {
+func (svc *WeatherService) GetLocation(thingID string) (locThing weather.IWeatherLocation, found bool) {
 	svc.mux.RLock()
 	defer svc.mux.RUnlock()
 	locThing, found = svc.locations[thingID]
@@ -59,7 +59,7 @@ func (svc *WeatherService) GetLocThing(thingID string) (locThing *LocationThing,
 // If the ID is invalid then this returns nil
 func (svc *WeatherService) GetProvider(providerID string) (weather.IWeatherProvider, string) {
 	if providerID == "" {
-		providerID = svc.cfg.Defaults.DefaultProvider
+		providerID = svc.cfg.DefaultProvider
 	}
 	provider := svc.providers[providerID]
 	return provider, providerID
@@ -72,7 +72,7 @@ func (svc *WeatherService) HandleRequest(
 	if req.ThingID != svc.GetID() {
 
 		// the request is for one of the locations
-		locThing, found := svc.GetLocThing(req.ThingID)
+		locThing, found := svc.GetLocation(req.ThingID)
 		if found {
 			return locThing.HandleRequest(req, replyTo)
 		} else {
@@ -90,7 +90,7 @@ func (svc *WeatherService) HandleRequest(
 			locInfo := weather.LocationConfig{}
 			err = utils.DecodeAsObject(req.Input, &locInfo)
 			if err == nil {
-				err = svc.UpdateLocation(req.ThingID, locInfo)
+				err = svc.UpdateLocation(req.ThingID, &locInfo)
 			}
 		} else if req.Name == weather.RemoveLocationAction {
 			// err = fmt.Errorf("remove location '%s' is not yet supported", req.ThingID)
@@ -114,10 +114,9 @@ func (svc *WeatherService) HandleRequest(
 }
 
 // heartbeat runs every second and publishes value updates at the right interval
-func (svc *WeatherService) heartBeat() {
-	err := svc.Poll()
-	if err != nil {
-		slog.Error("heartBeat error", "err", err.Error())
+func (svc *WeatherService) HeartBeat() {
+	for _, locThing := range svc.locations {
+		locThing.HeartBeat()
 	}
 }
 
@@ -132,24 +131,29 @@ func (svc *WeatherService) LoadConfig() error {
 	return err
 }
 
-// Poll for current and forecast weather updates and publish events.
+// Force a poll for current and forecast weather updates and publish events.
 // The recommended interval to call poll at is 1 minute.
 //
 // This uses the timestamp of the last poll for each location adds the configured interval
 // and compares it with the current time.
 func (svc *WeatherService) Poll() error {
 	var err error
+	t1 := time.Now()
 	for _, locThing := range svc.locations {
 		locThing.Poll()
 	}
+	d1 := time.Since(t1)
+	slog.Info("Poll",
+		slog.Int("Nr locations", len(svc.locations)),
+		slog.Duration("duration", d1),
+	)
 	return err
 }
 
 // PublishBindingProperties publish attributes and configuration of the binding itself
 func (svc *WeatherService) PublishBindingProperties() error {
 	propMap := map[string]any{
-		weather.PropNameWeatherProvider: svc.cfg.Defaults.DefaultProvider,
-		weather.PropNameWindSpeedUnits:  svc.cfg.Defaults.WindSpeedUnits,
+		weather.PropNameWeatherProvider: svc.cfg.DefaultProvider,
 	}
 	svc.PubProperties(propMap, true)
 	return nil
@@ -191,8 +195,8 @@ func (svc *WeatherService) SaveConfig() error {
 // Start the weather binding using the given agent
 func (svc *WeatherService) Start() {
 
-	for _, locThing := range svc.locations {
-		locThing.Start()
+	for _, weatherLoc := range svc.locations {
+		weatherLoc.Start()
 	}
 
 	svc.PublishBindingTD()
@@ -200,7 +204,7 @@ func (svc *WeatherService) Start() {
 	svc.PublishBindingProperties()
 
 	slog.Info("Starting heartBeat")
-	svc.stopFn = utils.StartHeartbeat(time.Second*60, svc.heartBeat)
+	svc.stopFn = utils.StartHeartbeat(time.Second*60, svc.HeartBeat)
 
 }
 
@@ -209,24 +213,33 @@ func (svc *WeatherService) Stop() {
 	if svc.stopFn != nil {
 		svc.stopFn()
 	}
+
+	for _, weatherLoc := range svc.locations {
+		weatherLoc.Stop()
+	}
 	// svc.locationStore.Close()
 }
 
 // UpdateLocation updates and saves a location and publishes its TD.
 // If the location doesnt exist, it is created.
-func (svc *WeatherService) UpdateLocation(locID string, newloc weather.LocationConfig) error {
-	locThing, found := svc.GetLocThing(locID)
+func (svc *WeatherService) UpdateLocation(locID string, locConfig *weather.LocationConfig) error {
+	locThing, found := svc.GetLocation(locID)
 	if !found {
 		provider := svc.providers[providers.OpenMeteoProviderID]
-		locThing := NewLocationThing(locID, newloc, &svc.cfg.Defaults, provider)
+		locThing := NewWeatherLocation(locID, locConfig, provider)
+
 		svc.mux.Lock()
+		svc.locations[locThing.GetID()] = locThing
+		locThing.SetNotificationSink(svc)
 		defer svc.mux.Unlock()
 
-		svc.locations[locThing.GetID()] = locThing
+		locThing.Start()
 		return nil
 	}
-	locThing.cfg = newloc
-	return nil
+	locThing.UpdateLocation(locConfig, nil)
+	svc.cfg.Locations[locID] = *locConfig
+	err := svc.SaveConfig()
+	return err
 }
 
 // NewWeatherService creates a new weather service binding
@@ -247,7 +260,7 @@ func NewWeatherService(
 	provList[providers.OpenMeteoProviderID] = providers.NewOpenMeteoProvider()
 
 	// load the configured locations
-	locThings := make(map[string]*LocationThing)
+	locThings := make(map[string]*WeatherLocation)
 
 	// these are from hub configuration
 	svc := &WeatherService{
@@ -259,7 +272,7 @@ func NewWeatherService(
 		storageDir:   storageDir,
 	}
 	for id, loc := range cfg.Locations {
-		svc.UpdateLocation(id, loc)
+		svc.UpdateLocation(id, &loc)
 	}
 
 	return svc, nil

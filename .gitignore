@@ -22,8 +22,9 @@
 ~.keep
 mosquitto.conf
 
-# thingview uses node
+# zwavejs thingview uses node
 node_cells/
+node_modules/
 
 # Dependency directories
 .history
