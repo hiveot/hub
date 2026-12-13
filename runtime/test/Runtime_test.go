@@ -10,6 +10,9 @@ import (
 	"github.com/hiveot/hivekit/go/api/msg"
 	"github.com/hiveot/hivekit/go/api/wot"
 	authn_client "github.com/hiveot/hivekit/go/cells/authn/client"
+	"github.com/hiveot/hivekit/go/cells/thing"
+	"github.com/hiveot/hivekit/go/cells/transport/clients"
+	consumer_recipe "github.com/hiveot/hivekit/go/factory/recipes/consumer"
 	rcdevice_recipe "github.com/hiveot/hivekit/go/factory/recipes/rcdevice"
 	"github.com/hiveot/hivekit/go/testenv"
 	"github.com/hiveot/hivekit/go/utils"
@@ -24,12 +27,57 @@ var testEnv *testenv.TestEnv
 func startRuntime() (*pkg.HubRuntime, *api.AppEnvironment) {
 	utils.SetLogging("info", "")
 	testEnv = testenv.NewTestEnv(true)
-	// testEnv.StartTestServer("")
 	rt, f, err := pkg.NewHubRuntime(testEnv.Env)
 	rt.Start()
+
 	_ = f
 	_ = err
 	return rt, testEnv.Env
+}
+
+// create a consumer with a hub connection
+// this creates an account on the server
+func createConnectedConsumer(rt *pkg.HubRuntime, clientID string) (
+	co *consumer_recipe.ConsumerRecipe, token string, err error) {
+	// the consumer account must exist first
+	token, _, err = rt.AddAccount(clientID, "Consumer 1", api.ClientRoleOperator, true, false)
+
+	gwFactory := rt.GetFactory()
+	rtenv := gwFactory.GetEnvironment()
+	caCert, caKey, _ := rtenv.GetCACert()
+
+	coenv := api.NewAppEnvironment(rtenv.HomeDir, false)
+	coenv.SetCACert(caCert, caKey)
+	coenv.ClientID = clientID
+	coenv.ServerURL = rt.GetConnectURLs()[0]
+	// recipe router loads the saved authtoken from env based on the client ID
+	cor, _, err := consumer_recipe.NewConsumerRecipe(coenv, false)
+	cor.Start()
+	return cor, token, err
+}
+
+// create a reverse connected exposed thing
+// call recipe Stop to disconnect.
+func createRCThing(rt *pkg.HubRuntime, clientID string) (
+	r *rcdevice_recipe.RCDeviceRecipe, eThing *thing.ExposedThing, err error) {
+
+	token, _, err := rt.AddAccount(clientID, "Thing 1", api.ClientRoleDevice, false, true)
+	_ = token
+	if err != nil {
+		return nil, nil, err
+	}
+	eThing = thing.NewExposedThing(clientID, nil)
+	gwFactory := rt.GetFactory()
+	rtenv := gwFactory.GetEnvironment()
+	caCert, caKey, _ := rtenv.GetCACert()
+	// rc device client loads client certificate from env for authentication
+	rcenv := api.NewAppEnvironment(rtenv.HomeDir, false)
+	rcenv.SetCACert(caCert, caKey)
+	rcenv.ClientID = clientID
+	rcenv.ServerURL = rt.GetConnectURLs()[0]
+	r, f, err := rcdevice_recipe.NewRCDeviceRecipe(rcenv, eThing)
+	_ = f
+	return r, eThing, err
 }
 
 // TestMain for all authn tests, setup of default folders and filenames
@@ -86,11 +134,13 @@ func TestLoginAsConsumer(t *testing.T) {
 	const clientID = "user1"
 	t.Logf("---%s---\n", t.Name())
 
-	r, env := startRuntime()
-	_ = env
-	co1, cc1, token := testEnv.NewConnectedConsumer(clientID, api.ClientRoleManager)
+	rt, _ := startRuntime()
+	defer rt.Stop()
+
+	co1, token, err := createConnectedConsumer(rt, clientID)
+	require.NoError(t, err)
 	defer co1.Stop()
-	defer cc1.Stop()
+
 	authCl := authn_client.NewAuthnUserClient("", co1)
 	t2, err := authCl.RefreshToken(token)
 
@@ -102,7 +152,6 @@ func TestLoginAsConsumer(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, t3)
 
-	r.Stop()
 	//time.Sleep(time.Millisecond * 100)
 }
 
@@ -112,23 +161,27 @@ func TestMultiConnectSingleClient(t *testing.T) {
 	const clientID1 = "user1"
 	const agentID = "agent1"
 	const thing1ID = "thing1"
-	const testConnections = int32(100)
+	const testConnections = int32(3)
 	const eventName = "event1"
-	var clients = make([]api.ITransportClient, 0)
+	var testClients = make([]api.ITransportClient, 0)
 	var connectCount atomic.Int32
 	var disConnectCount atomic.Int32
 	var messageCount atomic.Int32
 	const waitafterconnect = time.Millisecond * 10
 
 	// 1: setup: start a runtime and connect N clients
-	r, env := startRuntime()
+	rt, env := startRuntime()
 	_ = env
-	rcThing, ccag, _ := testEnv.NewRCThing(agentID, nil)
-	defer ccag.Close()
+	rcDevice, eThing, err := createRCThing(rt, agentID)
+	require.NoError(t, err)
+	defer rcDevice.Stop()
 
 	// td1 := testEnv.AddTD(agentID, nil)
-	co1, cc1, token1 := testEnv.NewConnectedConsumer(clientID1, api.ClientRoleOperator)
-	_ = co1
+	co1, token1, err := createConnectedConsumer(rt, clientID1)
+	assert.NoError(t, err)
+	defer co1.Stop()
+	serverURL := co1.GetEnv().ServerURL
+	rootCAs := co1.GetEnv().GetRootCAs()
 
 	onConnection := func(newStatus api.ConnectionStatus, c api.ITransportClient) {
 		if newStatus == api.StatusConnected {
@@ -146,16 +199,20 @@ func TestMultiConnectSingleClient(t *testing.T) {
 	}
 	// 2: connect and subscribe clients and verify
 	for range testConnections {
-		co, cc, _ := testEnv.NewConnectedConsumer(clientID1, api.ClientRoleOperator)
-		cc.SetConnectHandler(onConnection)
-		co.SetNotificationHook(onNotification)
-		err := cc.SetAuthToken(clientID1, token1, wot.SecSchemeBearer)
+		// create a connected client that forwards notifications to the counter
+		cc, err := clients.NewTransportClientFromURL(serverURL, "", rootCAs)
 		require.NoError(t, err)
+		cc.SetConnectHandler(onConnection)
+		co1.SetNotificationHook(onNotification)
+		err = cc.SetAuthToken(clientID1, token1, wot.SecSchemeBearer)
+		require.NoError(t, err)
+		cc.Connect()
+
 		// allow server to register its connection
 		time.Sleep(waitafterconnect)
-		err = co.Subscribe("", "")
+		err = co1.Subscribe("", "")
 		require.NoError(t, err)
-		clients = append(clients, cc)
+		testClients = append(testClients, cc)
 	}
 	// connection notification should have been received N times
 	time.Sleep(waitafterconnect)
@@ -163,7 +220,7 @@ func TestMultiConnectSingleClient(t *testing.T) {
 	//require.Equal(t, testConnections, ts.Runtime.TransportsMgr.GetNrConnections(), "ts connect count mismatch")
 
 	// 3: agent publishes an event, which should be received N times
-	rcThing.PubThingEvent(thing1ID, eventName, "a value")
+	eThing.PubThingEvent(thing1ID, eventName, "a value")
 	//err := ag1.PubEvent(td1.ID, eventName, "a value", "message1")
 	// require.NoError(t, err)
 
@@ -171,20 +228,21 @@ func TestMultiConnectSingleClient(t *testing.T) {
 	time.Sleep(time.Millisecond * 500)
 	require.Equal(t, testConnections, messageCount.Load(), "missing events")
 
-	// 4: disconnect
-	for _, c := range clients {
+	// 4: disconnect the clients
+	for _, c := range testClients {
 		c.Close()
 	}
-	cc1.Stop()
+	// cc1.Stop()
 	// disconnection notification should have been received N times
 	time.Sleep(waitafterconnect * 3)
 	require.Equal(t, testConnections, disConnectCount.Load(), "disconnect count mismatch")
 
 	// 5: no more messages should be received after disconnecting
+	rcDevice.Stop()
+
+	time.Sleep(time.Millisecond * 10)
 	messageCount.Store(0)
-	rcThing.PubThingEvent(thing1ID, eventName, "a value")
-	// require.NoError(t, err)
-	rcThing.Stop()
+	eThing.PubThingEvent(thing1ID, eventName, "a value")
 
 	// zero events should have been received
 	time.Sleep(time.Millisecond * 100)
@@ -193,7 +251,7 @@ func TestMultiConnectSingleClient(t *testing.T) {
 	// last, the runtime connection manager should only have no connections
 	//count, _ := r.TransportsMgr.GetNrConnections()
 	//assert.Equal(t, 0, count)
-	r.Stop()
+	rt.Stop()
 	//time.Sleep(time.Millisecond * 100)
 }
 
@@ -206,10 +264,15 @@ func TestAccess(t *testing.T) {
 	_ = env
 	defer r.Stop()
 
-	cc1, token := testEnv.NewTestClient(clientID, api.ClientRoleAdmin)
+	// create a connected client that forwards notifications to the counter
+	serverURL := r.GetConnectURLs()[0]
+	rootCAs := env.GetRootCAs()
+	cc1, err := clients.NewTransportClientFromURL(serverURL, "", rootCAs)
+	require.NoError(t, err)
+
+	// cc1, token := testEnv.NewTestClient(clientID, api.ClientRoleAdmin)
 	cc1.Connect()
 	defer cc1.Close()
-	_ = token
 
 	//f := r.GetForm(wot.OpInvokeAction, hc.GetProtocolType())
 

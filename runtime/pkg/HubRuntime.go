@@ -15,6 +15,13 @@ type HubRuntime struct {
 	// r api.IHiveCell
 }
 
+// GetConnectURLs is a convenience function to obtain the server listening URLs
+// intended for testing with a client connection
+func (rt *HubRuntime) GetConnectURLs() []string {
+	urls := rt.f.GetConnectURLs()
+	return urls
+}
+
 // func (rt *HubRuntime) Start() {
 // 	rt.r.Start()
 
