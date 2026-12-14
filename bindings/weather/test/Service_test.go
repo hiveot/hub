@@ -21,20 +21,31 @@ import (
 
 const location1ID = "Vancouver-1"
 const location2ID = "Amsterdam-1"
+const location3ID = "Berlin-1"
 
 var locations = map[string]weather.LocationConfig{
 	location1ID: {
+		ID:             location1ID,
 		Title:          "Vancouver",
 		Latitude:       "49.286",
 		Longitude:      "-123.182",
 		PollingEnabled: true,
 	},
 	location2ID: {
+		ID:             location2ID,
 		Title:          "Amsterdam, NL",
 		Latitude:       "52.375009",
 		Longitude:      "4.895107",
 		PollingEnabled: true,
 	},
+}
+var location3 = weather.LocationConfig{
+	ID:              location3ID,
+	Title:           "Berlin",
+	Latitude:        "52.52",
+	Longitude:       "13.4",
+	PollingEnabled:  true,
+	PollingInterval: 123,
 }
 var storePath string
 var tempFolder string
@@ -123,11 +134,10 @@ func TestHeartbeat(t *testing.T) {
 	assert.Greater(t, evCount.Load(), int32(4), "Did not receive weather events")
 }
 
-func TestPollInterval(t *testing.T) {
+func TestUpdateLocation(t *testing.T) {
 	t.Logf("---%s---\n", t.Name())
 
 	var weatherConfig = weather.NewWeatherConfig()
-	var newInterval = 300
 	weatherConfig.Locations = locations
 
 	svc, err := internal.NewWeatherService("", storePath, &weatherConfig)
@@ -140,12 +150,13 @@ func TestPollInterval(t *testing.T) {
 	co1 := consumer.NewConsumer("testPollIntervalConsumer", nil, svc)
 	defer co1.Stop()
 
-	err = co1.WriteProperty(location1ID, weather.PropNamePollInterval, newInterval, true)
+	location3.PollingInterval = 50
+	err = co1.InvokeAction(svc.GetID(), weather.UpdateLocationAction, &location3, nil)
 	require.NoError(t, err)
 
-	val, err := co1.ReadProperty(location1ID, weather.PropNamePollInterval)
+	val, err := co1.ReadProperty(location3ID, weather.PropNamePollInterval)
 	require.NoError(t, err)
-	require.Equal(t, newInterval, val.Integer())
+	require.Equal(t, location3.PollingInterval, val.Integer())
 
 	err = svc.Poll()
 	assert.NoError(t, err)

@@ -71,6 +71,14 @@ func (loc *WeatherLocation) CreateTD() *wot.TD {
 		wot.DataTypeString)
 	prop.ReadOnly = true
 
+	prop = tdoc.AddProperty(vocab.PropDevicePollinterval, "Name",
+		"Poll interval in seconds",
+		wot.DataTypeInteger,
+	)
+	prop.Unit = vocab.UnitSecond
+
+	prop.ReadOnly = true
+
 	// Add available weather parameters as events
 	caps := loc.provider.GetCapabilities()
 	for evName, info := range caps.AvailableParams {
@@ -102,23 +110,14 @@ func (loc *WeatherLocation) HandleRequest(
 		slog.String("senderID", req.SenderID))
 
 	switch req.Operation {
-	//update location configuration
+
+	// update location configuration
 	case wot.OpWriteProperty:
 
 		switch req.Name {
 		case weather.PropNamePollInterval:
 			newIntervalSec := utils.DecodeAsInt(req.Input)
 			err = loc.SetPollInterval(newIntervalSec)
-			newValue = newIntervalSec
-		// case weather.PropNameWeatherProvider:
-		// 	newProvider := utils.DecodeAsString(req.Input, 0)
-		// 	err = loc.SetProvider(newProvider)
-		case vocab.PropLocationLatitude:
-			loc.cfg.Latitude = utils.DecodeAsString(req.Input, 0)
-			newValue = loc.cfg.Latitude
-		case vocab.PropLocationLongitude:
-			loc.cfg.Longitude = utils.DecodeAsString(req.Input, 0)
-			newValue = loc.cfg.Longitude
 		case vocab.PropLocationName:
 			loc.cfg.Title = utils.DecodeAsString(req.Input, 0)
 			newValue = loc.cfg.Title
@@ -156,7 +155,6 @@ func (loc *WeatherLocation) HeartBeat() {
 	if err != nil {
 		slog.Info("HeartBeat error:", "err", err.Error())
 	}
-	return
 }
 
 // Force a poll of the current weather and publish update events
@@ -206,9 +204,9 @@ func (loc *WeatherLocation) PubAttr() {
 		weather.PropNameWeatherProvider: loc.provider.GetName(),
 		// weather.PropNameWeatherProvider: config.ProviderID,
 		weather.PropNamePollInterval: config.PollingInterval,
-		vocab.PropLocationLatitude:   config.Latitude,
-		vocab.PropLocationLongitude:  config.Longitude,
-		vocab.PropLocationName:       config.Title,
+		weather.PropNameLatitude:     config.Latitude,
+		weather.PropNameLongitude:    config.Longitude,
+		weather.PropNameLocationName: config.Title,
 	}
 	loc.PubProperties(propMap, true)
 }
@@ -223,6 +221,7 @@ func (loc *WeatherLocation) SetPollInterval(newIntervalSec int) error {
 		return err
 	}
 	loc.cfg.PollingInterval = newIntervalSec
+	loc.PubProperty(weather.PropNamePollInterval, newIntervalSec, true)
 	return nil
 }
 
@@ -245,7 +244,6 @@ func (svc *WeatherLocation) Start() {
 }
 
 // UpdateLocation updates a location.
-// Optionally include a provider if changed.
 func (svc *WeatherLocation) UpdateLocation(
 	locConfig *weather.LocationConfig, provider weather.IWeatherProvider) error {
 
@@ -259,11 +257,9 @@ func (svc *WeatherLocation) UpdateLocation(
 
 // Create a new instance of the weather location Thing
 //
-//	locID is the location thing ID
 //	cfg is the location configuration
 //	defaults are the default location values
 func NewWeatherLocation(
-	locID string,
 	cfg *weather.LocationConfig,
 	provider weather.IWeatherProvider) *WeatherLocation {
 
@@ -274,7 +270,7 @@ func NewWeatherLocation(
 	}
 
 	locThing := &WeatherLocation{
-		ExposedThing: thing.NewExposedThing(locID, nil),
+		ExposedThing: thing.NewExposedThing(cfg.ID, nil),
 		cfg:          cfg,
 		provider:     provider,
 	}

@@ -5,8 +5,13 @@ import (
 )
 
 // actions
-const UpdateLocationAction = "addLocation"
-const RemoveLocationAction = "removedLocation"
+// Update the location. If the location doesn't exist it is added.
+// - input: LocationConfig
+const UpdateLocationAction = "updateLocation"
+
+// Remove the location.
+// - input: locationID
+const RemoveLocationAction = "removeLocation"
 
 // Weather service configuration
 type WeatherConfig struct {
@@ -16,7 +21,7 @@ type WeatherConfig struct {
 	// Configured locations
 	Locations map[string]LocationConfig `yaml:"locations"`
 
-	// Default provider
+	// Default provider ID for new locations
 	DefaultProvider string `yaml:"defaultProvider,omitempty"`
 }
 
@@ -25,7 +30,7 @@ func NewWeatherConfig() WeatherConfig {
 	cfg := WeatherConfig{
 		Providers:       make(map[string]ProviderConfig),
 		Locations:       make(map[string]LocationConfig),
-		DefaultProvider: "", // yse tge furst ibe
+		DefaultProvider: "",
 	}
 	return cfg
 }

@@ -2,16 +2,23 @@ package weather
 
 import (
 	"github.com/hiveot/hivekit/go/api"
+	"github.com/hiveot/hivekit/go/api/vocab"
 	"github.com/hiveot/hivekit/go/api/wot"
 )
 
 const WeatherServiceCellType = "weather"
 
-// property name of the location polling interval [sec]
-const PropNamePollInterval = "pollInterval"
+// property names
+const (
+	// property name of the location polling interval [sec]
+	PropNamePollInterval = "pollInterval"
 
-// property name of the location weather provider
-const PropNameWeatherProvider = "weatherProvider"
+	// property name of the location weather provider
+	PropNameWeatherProvider = "weatherProvider"
+	PropNameLatitude        = vocab.PropLocationLatitude
+	PropNameLongitude       = vocab.PropLocationLongitude
+	PropNameLocationName    = vocab.PropLocationName
+)
 
 // WeatherLocationDefaults holds the default values for a new location
 type LocationDefaults struct {
@@ -32,7 +39,7 @@ type LocationDefaults struct {
 // (future plan is to allow managing locations using actions)
 type LocationConfig struct {
 	// ThingID and description of the location
-	// ID          string `yaml:"ID,omitempty"`
+	ID          string `yaml:"ID,omitempty"`
 	Description string `yaml:"description,omitempty"`
 	Latitude    string `yaml:"latitude"`
 	Longitude   string `yaml:"longitude"`
@@ -61,6 +68,9 @@ type IWeatherLocation interface {
 
 	// Force a poll of the current weather
 	Poll() error
+
+	// Set a new poll interval for this location
+	SetPollInterval(newIntervalSec int) error
 
 	// Update or add a location if it doesnt exist.
 	// Optionally include a provider if the location's provider has changed.

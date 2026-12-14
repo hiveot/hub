@@ -69,6 +69,10 @@ func (svc *WeatherService) GetProvider(providerID string) (weather.IWeatherProvi
 func (svc *WeatherService) HandleRequest(
 	req *msg.RequestMessage, replyTo msg.ResponseHandler) (err error) {
 
+	slog.Info("HandleRequest",
+		slog.String("op", req.Operation),
+		slog.String("thingID", req.ThingID),
+		slog.String("name", req.Name))
 	if req.ThingID != svc.GetID() {
 
 		// the request is for one of the locations
@@ -90,7 +94,7 @@ func (svc *WeatherService) HandleRequest(
 			locInfo := weather.LocationConfig{}
 			err = utils.DecodeAsObject(req.Input, &locInfo)
 			if err == nil {
-				err = svc.UpdateLocation(req.ThingID, &locInfo)
+				err = svc.UpdateLocation(&locInfo)
 			}
 		} else if req.Name == weather.RemoveLocationAction {
 			// err = fmt.Errorf("remove location '%s' is not yet supported", req.ThingID)
@@ -98,19 +102,22 @@ func (svc *WeatherService) HandleRequest(
 		} else {
 			err = fmt.Errorf("HandleBindingRequest: unknown operation '%s' for thing '%s'", req.Operation, req.ThingID)
 		}
-		slog.Warn(err.Error())
 		resp := req.CreateResponse(nil, err)
-		return replyTo(resp)
+		err = replyTo(resp)
 
 	case wot.OpWriteProperty:
 		err = fmt.Errorf("HandleBindingRequest: unknown operation '%s' for property '%s'", req.Operation, req.Name)
 		slog.Warn(err.Error())
 		resp := req.CreateErrorResponse(err)
-		return replyTo(resp)
+		err = replyTo(resp)
 
 	default:
-		return svc.ForwardRequest(req, replyTo)
+		err = svc.ForwardRequest(req, replyTo)
 	}
+	if err != nil {
+		slog.Warn(err.Error())
+	}
+	return err
 }
 
 // heartbeat runs every second and publishes value updates at the right interval
@@ -222,14 +229,14 @@ func (svc *WeatherService) Stop() {
 
 // UpdateLocation updates and saves a location and publishes its TD.
 // If the location doesnt exist, it is created.
-func (svc *WeatherService) UpdateLocation(locID string, locConfig *weather.LocationConfig) error {
-	locThing, found := svc.GetLocation(locID)
+func (svc *WeatherService) UpdateLocation(locConfig *weather.LocationConfig) error {
+	locThing, found := svc.GetLocation(locConfig.ID)
 	if !found {
 		provider := svc.providers[providers.OpenMeteoProviderID]
-		locThing := NewWeatherLocation(locID, locConfig, provider)
+		locThing := NewWeatherLocation(locConfig, provider)
 
 		svc.mux.Lock()
-		svc.locations[locThing.GetID()] = locThing
+		svc.locations[locConfig.ID] = locThing
 		locThing.SetNotificationSink(svc)
 		defer svc.mux.Unlock()
 
@@ -237,7 +244,7 @@ func (svc *WeatherService) UpdateLocation(locID string, locConfig *weather.Locat
 		return nil
 	}
 	locThing.UpdateLocation(locConfig, nil)
-	svc.cfg.Locations[locID] = *locConfig
+	svc.cfg.Locations[locConfig.ID] = *locConfig
 	err := svc.SaveConfig()
 	return err
 }
@@ -271,8 +278,8 @@ func NewWeatherService(
 		stopFn:       nil,
 		storageDir:   storageDir,
 	}
-	for id, loc := range cfg.Locations {
-		svc.UpdateLocation(id, &loc)
+	for _, loc := range cfg.Locations {
+		svc.UpdateLocation(&loc)
 	}
 
 	return svc, nil
