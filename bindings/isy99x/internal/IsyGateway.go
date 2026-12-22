@@ -41,7 +41,7 @@ type IsyGateway struct {
 	config *config.Isy99xConfig
 
 	// REST/SOAP/WS connection to the ISY hub
-	gwAPI *isy.IsyGWAPI
+	isyAPI *isy.IsyAPI
 
 	// The base ID of this gateway to include in thingIDs
 	baseID string
@@ -50,7 +50,7 @@ type IsyGateway struct {
 	prodMap map[string]InsteonProduct
 
 	// The isyThings that this gateway manages by thingID
-	isyThings map[string]IIsyThing
+	isyThings map[string]isy99x.IIsyThing
 
 	// protect access to the 'isyThings' map
 	mux sync.RWMutex
@@ -171,8 +171,8 @@ type IsyGateway struct {
 // }
 
 // CreatesIsyThing creates a new 'Thing' connected to this gateway.
-func (igw *IsyGateway) CreateIsyThing(node *isy.IsyNode) (IIsyThing, error) {
-	var isyThing IIsyThing
+func (igw *IsyGateway) CreateIsyThing(node *isy.IsyNode) (isy99x.IIsyThing, error) {
+	var isyThing isy99x.IIsyThing
 	var err error
 
 	parts := strings.Split(node.Type, ".")
@@ -190,29 +190,29 @@ func (igw *IsyGateway) CreateIsyThing(node *isy.IsyNode) (IIsyThing, error) {
 	//the category determines the high level device type
 	switch cat {
 	case 0: // general controller, tabletop/remote/touch panel
-		isyThing = NewIsyThing(igw.gwAPI, thingID, node, prodInfo, hwVersion)
+		isyThing = NewIsyThing(igw.isyAPI, thingID, node, prodInfo, hwVersion)
 	case 1: // dimmer control
-		isyThing = NewIsyDimmerThing(igw.gwAPI, thingID, node, prodInfo, hwVersion)
+		isyThing = NewIsyDimmerThing(igw.isyAPI, thingID, node, prodInfo, hwVersion)
 	case 2: // OnOff switch
-		isyThing = NewIsySwitchThing(igw.gwAPI, thingID, node, prodInfo, hwVersion)
+		isyThing = NewIsySwitchThing(igw.isyAPI, thingID, node, prodInfo, hwVersion)
 	case 3: // network bridge
-		isyThing = NewIsyThing(igw.gwAPI, thingID, node, prodInfo, hwVersion)
+		isyThing = NewIsyThing(igw.isyAPI, thingID, node, prodInfo, hwVersion)
 	case 4: // irrigation control
-		isyThing = NewIsyThing(igw.gwAPI, thingID, node, prodInfo, hwVersion)
+		isyThing = NewIsyThing(igw.isyAPI, thingID, node, prodInfo, hwVersion)
 	case 5: // climate control
-		isyThing = NewIsyThing(igw.gwAPI, thingID, node, prodInfo, hwVersion)
+		isyThing = NewIsyThing(igw.isyAPI, thingID, node, prodInfo, hwVersion)
 	case 6: // pool/spa control
-		isyThing = NewIsyThing(igw.gwAPI, thingID, node, prodInfo, hwVersion)
+		isyThing = NewIsyThing(igw.isyAPI, thingID, node, prodInfo, hwVersion)
 	case 7: // sensor switch
-		isyThing = NewIsySensorThing(igw.gwAPI, thingID, node, prodInfo, hwVersion)
+		isyThing = NewIsySensorThing(igw.isyAPI, thingID, node, prodInfo, hwVersion)
 	case 9: // energy meter/management
-		isyThing = NewIsyThing(igw.gwAPI, thingID, node, prodInfo, hwVersion)
+		isyThing = NewIsyThing(igw.isyAPI, thingID, node, prodInfo, hwVersion)
 	case 14: // window/blinds
-		isyThing = NewIsyThing(igw.gwAPI, thingID, node, prodInfo, hwVersion)
+		isyThing = NewIsyThing(igw.isyAPI, thingID, node, prodInfo, hwVersion)
 	case 15: // access control/ door lock
-		isyThing = NewIsyThing(igw.gwAPI, thingID, node, prodInfo, hwVersion)
+		isyThing = NewIsyThing(igw.isyAPI, thingID, node, prodInfo, hwVersion)
 	default: // unknown general purpose thing
-		isyThing = NewIsyThing(igw.gwAPI, thingID, node, prodInfo, hwVersion)
+		isyThing = NewIsyThing(igw.isyAPI, thingID, node, prodInfo, hwVersion)
 	}
 	return isyThing, err
 }
@@ -309,12 +309,12 @@ func (igw *IsyGateway) CreateTD() *wot.TD {
 	// TODO: any events?
 
 	// TODO: other actions?
-	action := tdoc.AddAction("start-linking", "Start Linking",
+	action := tdoc.AddAction(isy99x.ActionStartLinking, "Start Linking",
 		"1. Press and hold the 'Set' button on your Insteon device for 3-5 seconds.\n"+
 			"2. Repeat step 1 for as many devices as you would like to link.\n"+
 			"3. When done, select 'Finish' on the menu.", nil)
 	_ = action
-	action = tdoc.AddAction("remove-link", "Remove Link",
+	action = tdoc.AddAction(isy99x.ActionRemoveLink, "Remove Link",
 		"1. Press and hold the 'Set' button on the Insteon device to unlink, for 3-5 seconds.\n"+
 			"2. Repeat step 1 for as many devices as you would like to remove.\n"+
 			"3. When done, select 'Finish' on the menu.", nil)
@@ -324,7 +324,7 @@ func (igw *IsyGateway) CreateTD() *wot.TD {
 
 // GetIsyThing returns the ISY device Thing with the given ThingID
 // Returns nil of a thing with this ID doesn't exist
-func (igw *IsyGateway) GetIsyThing(thingID string) IIsyThing {
+func (igw *IsyGateway) GetIsyThing(thingID string) isy99x.IIsyThing {
 	igw.mux.RLock()
 	defer igw.mux.RUnlock()
 	it, _ := igw.isyThings[thingID]
@@ -333,7 +333,7 @@ func (igw *IsyGateway) GetIsyThing(thingID string) IIsyThing {
 
 // GetIsyThingByNodeID returns the ISY device Thing with the given Node address
 // Returns nil if a thing with this address doesn't exist
-func (igw *IsyGateway) GetIsyThingByNodeID(nodeAddr string) IIsyThing {
+func (igw *IsyGateway) GetIsyThingByNodeID(nodeAddr string) isy99x.IIsyThing {
 	thingID := igw.Node2ThingID(nodeAddr)
 	igw.mux.RLock()
 	defer igw.mux.RUnlock()
@@ -343,10 +343,10 @@ func (igw *IsyGateway) GetIsyThingByNodeID(nodeAddr string) IIsyThing {
 
 // GetIsyThings returns a list of ISY devices for publishing TD or values as updated in
 // the last call to ReadIsyThings().
-func (igw *IsyGateway) GetIsyThings() []IIsyThing {
+func (igw *IsyGateway) GetIsyThings() []isy99x.IIsyThing {
 	igw.mux.RLock()
 	defer igw.mux.RUnlock()
-	thingList := make([]IIsyThing, 0, len(igw.isyThings))
+	thingList := make([]isy99x.IIsyThing, 0, len(igw.isyThings))
 	for _, it := range igw.isyThings {
 		thingList = append(thingList, it)
 	}
@@ -363,10 +363,14 @@ func (igw *IsyGateway) HandleRequest(
 		// gateway/binding request
 		switch req.Operation {
 		case wot.OpInvokeAction:
-			// FIXME-1: how to determine the output of an action with ISY?
-			// FIXME-2: how to determine an action has completed?
-			// nothing to do
-			err = fmt.Errorf("HandleGatewayRequest: Unknown action '%s'", req.Name)
+			switch req.Name {
+			case isy99x.ActionRemoveLink:
+				err = igw.RemoveLink(req.Name)
+			case isy99x.ActionStartLinking:
+				err = igw.StartLinking()
+			default:
+				err = fmt.Errorf("HandleGatewayRequest: Unknown action '%s'", req.Name)
+			}
 		case wot.OpWriteProperty:
 			err = igw.HandleConfigRequest(req, replyTo)
 		default:
@@ -404,15 +408,18 @@ func (igw *IsyGateway) HandleConfigRequest(
 
 	case vocab.PropNetAddress:
 		igw.config.IsyAddress = req.ToString(0)
-		_ = igw.gwAPI.Connect(igw.config.IsyAddress, igw.config.LoginName, igw.config.Password)
+		_ = igw.isyAPI.Connect(igw.config.IsyAddress,
+			igw.config.LoginName, igw.config.Password, igw.onEvent)
 
 	case "loginName":
 		igw.config.LoginName = req.ToString(0)
-		_ = igw.gwAPI.Connect(igw.config.IsyAddress, igw.config.LoginName, igw.config.Password)
+		_ = igw.isyAPI.Connect(igw.config.IsyAddress,
+			igw.config.LoginName, igw.config.Password, igw.onEvent)
 
 	case "password":
 		igw.config.Password = req.ToString(0)
-		_ = igw.gwAPI.Connect(igw.config.IsyAddress, igw.config.LoginName, igw.config.Password)
+		_ = igw.isyAPI.Connect(igw.config.IsyAddress,
+			igw.config.LoginName, igw.config.Password, igw.onEvent)
 
 	default:
 		err = fmt.Errorf("HandleConfigRequest: Unknown config '%s'", req.Name)
@@ -428,6 +435,37 @@ func (igw *IsyGateway) Node2ThingID(nodeAddr string) string {
 	return igw.baseID + ":" + nodeID
 }
 
+// Receive an event from the gateway
+func (igw *IsyGateway) onEvent(ev isy.ISYEvent) {
+
+	if ev.Control == "_0" {
+		// ISY99x heartbeat
+		return
+	}
+	slog.Info("onEvent", slog.String("control", ev.Control),
+		slog.String("Node", ev.Node), slog.String("value", ev.Action.Value))
+	if ev.Control == "_1" {
+		// event status
+		return
+	} else if ev.Node == "" {
+		// handle system level events here
+		return
+	}
+
+	// a node ID is provided
+	// determine the thingID and property name
+	thingID := igw.Node2ThingID(ev.Node)
+	name := ev.Action.UOM
+	actionValue := ev.Action.Value
+	isyThing := igw.GetIsyThing(thingID)
+	if isyThing == nil {
+		slog.Info("Received an event from an unknown Thing",
+			"nodeID", ev.Node, "actionValue", actionValue, "UOM", name)
+	} else {
+		isyThing.OnEvent(ev)
+	}
+}
+
 //
 //// PubPropValues gets the thing properties and publish them
 //func (svc *IsyGatewayThing) PubPropValues(hc hubclient.IAgent, onlyChanges bool) (err error) {
@@ -438,11 +476,11 @@ func (igw *IsyGateway) Node2ThingID(nodeAddr string) string {
 
 // ReadIsyThings reads the ISY Node list and update the collection of ISY Things
 func (igw *IsyGateway) ReadIsyThings() error {
-	if !igw.gwAPI.IsConnected() {
+	if !igw.isyAPI.IsConnected() {
 		return fmt.Errorf("No ISY connection")
 	}
 	// read all nodes from the 99x gateway device
-	isyNodes, err := igw.gwAPI.ReadNodes()
+	isyNodes, err := igw.isyAPI.ReadNodes()
 
 	if err != nil {
 		return err
@@ -478,21 +516,21 @@ func (igw *IsyGateway) ReadIsyThings() error {
 // This loads the gateway 'Configuration', 'System', 'Time' and 'Network' data.
 // See also: https://wiki.universal-devices.com/index.php?title=ISY_Developers:API:REST_Interface#Return_Values_/_Codes
 func (igw *IsyGateway) RefreshProperties(onlyChanges bool) (err error) {
-	if !igw.gwAPI.IsConnected() {
+	if !igw.isyAPI.IsConnected() {
 		return fmt.Errorf("No gateway connection")
 	}
 
 	const NTP_OFFSET = 2208988800
 
-	err = igw.gwAPI.SendRequest("GET", "/rest/config", "", &igw.Configuration)
+	err = igw.isyAPI.SendRequest("GET", "/rest/config", "", &igw.Configuration)
 	if err == nil {
-		err = igw.gwAPI.SendRequest("GET", "/rest/sys", "", &igw.System)
+		err = igw.isyAPI.SendRequest("GET", "/rest/sys", "", &igw.System)
 	}
 	if err == nil {
-		err = igw.gwAPI.SendRequest("GET", "/rest/time", "", &igw.Time)
+		err = igw.isyAPI.SendRequest("GET", "/rest/time", "", &igw.Time)
 	}
 	if err == nil {
-		err = igw.gwAPI.SendRequest("GET", "/rest/network", "", &igw.Network)
+		err = igw.isyAPI.SendRequest("GET", "/rest/network", "", &igw.Network)
 	}
 
 	sunrise := int64(igw.Time.Sunrise-igw.Time.TMZOffset) - NTP_OFFSET
@@ -542,20 +580,20 @@ func (igw *IsyGateway) RefreshProperties(onlyChanges bool) (err error) {
 // Each ISY Thing will be updated with the latest status. It is up to them
 // to notify their uses with an event if the status has changed.
 func (igw *IsyGateway) RefreshStatus() error {
-	if !igw.gwAPI.IsConnected() {
+	if !igw.isyAPI.IsConnected() {
 		return fmt.Errorf("No ISY connection")
 	}
 
 	isyStatus := isy.IsyStatus{}
-	err := igw.gwAPI.SendRequest("GET", "/rest/status", "", &isyStatus)
+	err := igw.isyAPI.SendRequest("GET", "/rest/status", "", &isyStatus)
 	for _, node := range isyStatus.Nodes {
-		propID := node.Prop.ID
+		propName := node.Prop.ID
 		newValue := node.Prop.Value
-		uom := node.Prop.UOM
+		// uom := node.Prop.UOM
 
 		it := igw.GetIsyThingByNodeID(node.Address)
 		if it != nil {
-			err = it.HandleValueUpdate(propID, uom, newValue)
+			err = it.HandleValueUpdate(propName, newValue)
 		} else {
 			// new node found, refresh the node list
 			igw.newNodeFound = true
@@ -564,18 +602,31 @@ func (igw *IsyGateway) RefreshStatus() error {
 	return err
 }
 
+// Remove a link.
+// This removes an ISY device, its thing instance and its TD.
+func (igw *IsyGateway) RemoveLink(linkThingID string) error {
+	return fmt.Errorf("Remove link is not yet implemented")
+}
+
+// Start the linking process
+// This returns when the linking has commenced, after which an event is sent
+// and again when linking has ended.
+func (igw *IsyGateway) StartLinking() error {
+	return fmt.Errorf("Start linking is not yet implemented")
+}
+
 // Start publishes the gateway TD, its properties and start the heartbeat
 func (igw *IsyGateway) Start() {
 
-	// read the gateway properties for use in the TD
-	igw.RefreshProperties(true)
+	// subscribe to events from the ISY99x
+	igw.isyAPI.Subscribe(igw.onEvent)
+
+	// Load the available Things
+	// igw.ReadIsyThings()
 
 	// publish the gateway TD
 	tdoc := igw.CreateTD()
 	igw.WriteTD(tdoc)
-
-	// Load the available Things
-	igw.ReadIsyThings()
 
 	// // publish the TD of discovered Things
 	// isyThings := igw.GetIsyThings()
@@ -603,18 +654,20 @@ func (igw *IsyGateway) startHeartbeat() (stopFn func()) {
 		forceRepublish = false
 
 		// if no gateway connection exists, try to reestablish a connection to the gateway
-		isConnected = igw.gwAPI.IsConnected()
+		isConnected = igw.isyAPI.IsConnected()
 		if !isConnected {
 			// if the connection dropped, send an event
 			if wasConnected {
 				igw.PubEvent(vocab.PropNetConnection, isConnected, true)
 			}
-			err = igw.gwAPI.Connect(igw.config.IsyAddress, igw.config.LoginName, igw.config.Password)
+			err = igw.isyAPI.Connect(
+				igw.config.IsyAddress, igw.config.LoginName, igw.config.Password,
+				igw.onEvent)
 			// if err == nil {
 			// 	// re-establish the gateway device connection
 			// 	svc.IsyGW.Init(svc.isyAPI)
 			// }
-			isConnected = igw.gwAPI.IsConnected()
+			isConnected = igw.isyAPI.IsConnected()
 			if isConnected {
 				igw.PubEvent(vocab.PropNetConnection, isConnected, true)
 			}
@@ -671,32 +724,37 @@ func (igw *IsyGateway) Stop() {
 // The gateway serviceID is that of the device API 'App' field.
 //
 //	thingID of the binding instance, "" for default isy99x
-//	cfg for the gateway device access
+//	cfg for the gateway device access (required)
 func NewIsyGateway(thingID string, cfg *config.Isy99xConfig) (*IsyGateway, error) {
+
+	if thingID == "" {
+		thingID = isy99x.Isy99xCellType
+	}
 
 	prodMap, err := LoadProductMapCSV("")
 	_ = err
 
 	// connect to the ISY99x gateway, if possible.
 	// this can fail so let it run.
-	gwAPI := isy.NewIsyAPI()
-	err = gwAPI.Connect(cfg.IsyAddress, cfg.LoginName, cfg.Password)
-
-	if err != nil {
-		slog.Warn("Connection with isy99x gateway failed", "err", err.Error())
-	}
-	// baseID := gwAPI.GetID()
-	if thingID == "" {
-		thingID = isy99x.Isy99xCellType
-	}
-
+	isyAPI := isy.NewIsyAPI()
 	isyGW := &IsyGateway{
 		ExposedThing: thing.NewExposedThing(thingID, nil),
 		baseID:       thingID,
 		config:       cfg,
 		prodMap:      prodMap,
-		isyThings:    make(map[string]IIsyThing),
-		gwAPI:        gwAPI,
+		isyThings:    make(map[string]isy99x.IIsyThing),
+		isyAPI:       isyAPI,
+	}
+	// connect but wait with subscribing to events until Start
+	err = isyGW.isyAPI.Connect(cfg.IsyAddress, cfg.LoginName, cfg.Password, isyGW.onEvent)
+	if err == nil {
+		err = isyGW.ReadIsyThings()
+		// read the gateway properties for use in the TD
+		isyGW.RefreshProperties(true)
+	}
+
+	if err != nil {
+		slog.Warn("Connection with isy99x gateway failed", "err", err.Error())
 	}
 
 	return isyGW, nil

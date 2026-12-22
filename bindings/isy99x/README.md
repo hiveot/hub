@@ -1,8 +1,10 @@
 # ISY99x Protocol Binding
 
-ISY99 is a legacy gateway for the Insteon protocol. It is not longer produced and replaced by the ISY994. The ISY994 which also works with this publisher, albeit limited to what the ISY99 can do.
+ISY99 is a legacy gateway for the Insteon protocol. It is not longer produced and replaced by the ISY994. The ISY994 also works with this binding, albeit limited to what the ISY99 can do.
 
 The intent of this binding implementation is to be able to use some basic devices that are commonly used, mostly insteon switches. As Insteon is a legacy protocol not much development effort is to be expected.
+
+A future version will migrate to a binding that uses the mqtt-insteon library to talk directly to the PLM modem.
 
 ## Status
 

@@ -82,7 +82,6 @@ func (it *IsySwitchThing) HandleRequest(
 				if output == input {
 					// confirmed property change
 					_ = it.HandleValueUpdate(req.Name,
-						nodeInfo.Properties.Property.UOM,
 						nodeInfo.Properties.Property.Value)
 					hasUpdated = true
 					break
@@ -108,7 +107,7 @@ func (it *IsySwitchThing) HandleRequest(
 }
 
 // HandleValueUpdate receives a new value for the given property
-func (it *IsySwitchThing) HandleValueUpdate(propName string, uom string, newValue string) error {
+func (it *IsySwitchThing) HandleValueUpdate(propName string, newValue string) error {
 	it.mux.Lock()
 	defer it.mux.Unlock()
 	// convert the switch value to a boolean
@@ -119,7 +118,7 @@ func (it *IsySwitchThing) HandleValueUpdate(propName string, uom string, newValu
 		}
 		it.PubProperty(propName, boolValue, true)
 		// it.propValues.SetValueBool(propName, boolValue)
-	} else {
+	} else if propName != "" {
 		it.PubProperty(propName, newValue, true)
 		// it.propValues.SetValue(propName, newValue)
 	}
@@ -152,6 +151,18 @@ func (it *IsySwitchThing) MakeTD() *wot.TD {
 	return tdoc
 }
 
+// Handle the ISY switch status update and publish its property
+func (it *IsySwitchThing) OnEvent(ev isy.ISYEvent) {
+	propName := ev.Action.UOM
+	newValue := ev.Action.Value
+	// An On Level event indicates the status of the switch "ST" property
+	if propName == "" && (ev.Control == "OL" || ev.Control == "ST") {
+		propName = "ST"
+	}
+	// FIXME: indicate an error status on the Thing; maybe a 'connected' property?
+	it.HandleValueUpdate(propName, newValue)
+}
+
 // RefreshProperties reloads the state of the device and publish changes
 func (it *IsySwitchThing) RefreshProperties(onlyChanges bool) {
 	// TODO: load device
@@ -159,7 +170,7 @@ func (it *IsySwitchThing) RefreshProperties(onlyChanges bool) {
 
 // NewIsySwitchThing creates a new instance of an ISY switch.
 func NewIsySwitchThing(
-	ic *isy.IsyGWAPI, thingID string, node *isy.IsyNode, prodInfo InsteonProduct, hwVersion string,
+	ic *isy.IsyAPI, thingID string, node *isy.IsyNode, prodInfo InsteonProduct, hwVersion string,
 ) *IsySwitchThing {
 
 	isySwitch := &IsySwitchThing{

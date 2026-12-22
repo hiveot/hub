@@ -11,6 +11,7 @@ import (
 	"github.com/hiveot/hivekit/go/api"
 	consumerrecipe "github.com/hiveot/hivekit/go/factory/recipes/consumer"
 	"github.com/hiveot/hivekit/go/utils"
+	"github.com/hiveot/hub/cmd/hubcli/actioncli"
 	"github.com/hiveot/hub/cmd/hubcli/authcli"
 	"github.com/hiveot/hub/cmd/hubcli/certs"
 	"github.com/hiveot/hub/cmd/hubcli/directorycli"
@@ -185,6 +186,8 @@ func main() {
 			pubsubcli.SubValueChanges(&r),
 			pubsubcli.SubTDCommand(&r),
 			pubsubcli.PubActionCommand(&r),
+
+			actioncli.InvokeActionCommand(&r),
 		},
 	}
 

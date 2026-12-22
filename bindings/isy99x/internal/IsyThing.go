@@ -5,7 +5,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hiveot/hivekit/go/api"
 	"github.com/hiveot/hivekit/go/api/msg"
 	"github.com/hiveot/hivekit/go/api/vocab"
 	wot "github.com/hiveot/hivekit/go/api/wot"
@@ -31,28 +30,6 @@ var deviceCatMap = map[string]string{
 // IsyEventHandler is the callback to notify the binding of thing events
 type IsyEventHandler func(thingID, name string, value any)
 
-// IIsyThing is the interface implemented by nodes that are things
-type IIsyThing interface {
-	// *thing.ExposedThing
-	api.IHiveCell
-
-	// RefreshProperties loads and publishes node property values
-	RefreshProperties(onlyChanges bool)
-
-	// HandleActionRequest passes incoming actions to the Thing for execution
-	// HandleActionRequest(req *msg.RequestMessage, replyTo msg.ResponseHandler) error
-	// HandleConfigRequest passes configuration changes to the Thing for execution
-	// HandleConfigRequest(req *msg.RequestMessage, replyTo msg.ResponseHandler) error
-
-	// HandleValueUpdate updates the Thing properties with value obtained via the ISY gateway
-	HandleValueUpdate(propID string, uom string, newValue string) error
-
-	// Init assigns the ISY connection and node this Thing represents
-	// Init(ic *isy.IsyAPI, thingID string, node *isy.IsyNode, prodInfo InsteonProduct, hwVersion string)
-	// MakeTD returns the generated TD document describing the Thing
-	MakeTD() *wot.TD
-}
-
 // IsyThing is the generic base of Things constructed out of ISY Insteon nodes.
 // Intended for building specialized Things or for defining a basic Thing.
 // This implements the IThing interface.
@@ -72,15 +49,10 @@ type IsyThing struct {
 	mux sync.RWMutex
 
 	// REST/SOAP/WS connection to the ISY hub
-	isyAPI *isy.IsyGWAPI
+	isyAPI *isy.IsyAPI
 
 	// The TD to publish on start
 	tdoc *wot.TD
-}
-
-// RefreshProperties returns the property values, set with read
-func (it *IsyThing) RefreshProperties(onlyChanges bool) {
-	// nothing to do here
 }
 
 // GetOutputValue returns the default 'value' property
@@ -108,7 +80,7 @@ func (it *IsyThing) HandleRequest(
 			err = it.isyAPI.Rename(it.node.Address, newName)
 			if err == nil {
 				// TODO: use ISY WebSocket to receive confirmation of change
-				_ = it.HandleValueUpdate(wot.WoTTitle, "", newName)
+				_ = it.HandleValueUpdate(wot.WoTTitle, newName)
 			}
 		} else {
 			err = fmt.Errorf("HandleRequest unsupported request '%s' for thingID '%s'",
@@ -123,11 +95,13 @@ func (it *IsyThing) HandleRequest(
 }
 
 // HandleValueUpdate provides an update of the Thing's value.
-// Invoked by the gateway thing when polling node values.
+// Invoked by the gateway thing when polling node values or when an event is received.
 // This submits an event to the registered callback if the value differs.
-func (it *IsyThing) HandleValueUpdate(propID string, uom string, newValue string) (err error) {
+func (it *IsyThing) HandleValueUpdate(propName string, newValue string) (err error) {
 
-	it.SetProperty(propID, newValue)
+	// todo: handle communication errors
+	// control _3, action=NE (node error)
+	it.SetProperty(propName, newValue)
 
 	return err
 }
@@ -177,6 +151,15 @@ func (it *IsyThing) MakeTD() *wot.TD {
 	return tdoc
 }
 
+// Handle the ISY event received from the ISY99x gateway
+func (igw *IsyThing) OnEvent(ev isy.ISYEvent) {
+}
+
+// RefreshProperties returns the property values, set with read
+func (it *IsyThing) RefreshProperties(onlyChanges bool) {
+	// nothing to do here
+}
+
 // Start using the ISY Thing.
 //
 // This publishes the Thing static properties.
@@ -219,7 +202,7 @@ func (it *IsyThing) Start() {
 
 // NewIsyThing constructs a general purpose ISY thing with basic properties
 // Intended to be used for 'unknown' nodes.
-func NewIsyThing(ic *isy.IsyGWAPI,
+func NewIsyThing(ic *isy.IsyAPI,
 	thingID string, node *isy.IsyNode, prodInfo InsteonProduct, hwVersion string) *IsyThing {
 
 	it := &IsyThing{

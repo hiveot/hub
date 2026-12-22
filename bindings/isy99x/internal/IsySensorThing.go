@@ -33,7 +33,7 @@ func (it *IsySensorThing) MakeTD() *wot.TD {
 
 // NewIsySensorThing creates a ISY sensor device instance.
 // Call Init() before use.
-func NewIsySensorThing(ic *isy.IsyGWAPI,
+func NewIsySensorThing(ic *isy.IsyAPI,
 	thingID string, node *isy.IsyNode, prodInfo InsteonProduct, hwVersion string) *IsySensorThing {
 
 	thing := &IsySensorThing{

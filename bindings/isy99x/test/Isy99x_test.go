@@ -26,30 +26,33 @@ var appConfig = &config.Isy99xConfig{}
 var testConfigFolder = "../test"
 var nodesFile = testConfigFolder + "/isy99-nodes.json"
 
-const agentID = "isy99x"
-
 // set in TestMain
 var tempDir = path.Join(os.TempDir(), "test-isy99x")
 var testEnv *testenv.TestEnv
+
+// these are for testing a live device
+const testLogin = "test" //"test"
+const testPass = "test"  // "test"
 
 // TestMain run test server and use the project test folder as the home folder.
 // All tests are run using the simulation file.
 func TestMain(m *testing.M) {
 	// setup environment
-	var closeFn func()
-
 	cwd, _ := os.Getwd()
 	simulationRoot := "file://" + cwd
 	utils.SetLogging("info", "")
+	_ = simulationRoot
 
+	// If IsyAddress is empty, try discovery on the local network
 	appConfig.IsyAddress = simulationRoot
+	appConfig.LoginName = testLogin
+	appConfig.Password = testPass
 
 	//
-	testEnv, closeFn = testenv.StartTestEnv("", true)
+	testEnv = testenv.NewTestEnv(true)
 	result := m.Run()
 	time.Sleep(time.Second)
 
-	closeFn()
 	if result == 0 {
 		_ = os.RemoveAll(tempDir)
 	}
@@ -64,8 +67,6 @@ func TestStartStop(t *testing.T) {
 	// appconfig, read from test/isy99.yaml, contains simulated gateway file
 	gw, err := internal.NewIsyGateway("test", appConfig)
 	require.NoError(t, err)
-	cc1, _ := testEnv.NewRCConnection(agentID, gw)
-	defer cc1.Close()
 	gw.Start()
 	defer gw.Stop()
 
@@ -88,8 +89,6 @@ func TestBadAddress(t *testing.T) {
 	badConfig.IsyAddress = "localhost"
 	svc, err := internal.NewIsyGateway("test", &badConfig)
 	require.NoError(t, err)
-	cc1, _ := testEnv.NewRCConnection(agentID, svc)
-	defer cc1.Close()
 	svc.Start()
 	defer svc.Stop()
 
@@ -105,8 +104,6 @@ func TestIsyAppPoll(t *testing.T) {
 	// appconfig, read from test/isy99.yaml, contains simulated gateway file
 	svc, err := internal.NewIsyGateway("test", appConfig)
 	require.NoError(t, err)
-	cc1, _ := testEnv.NewRCConnection(agentID, svc)
-	defer cc1.Close()
 	svc.Start()
 	defer svc.Stop()
 
@@ -125,8 +122,6 @@ func TestSwitch(t *testing.T) {
 	// appconfig, read from test/isy99.yaml, contains simulated gateway file
 	svc, err := internal.NewIsyGateway("test", appConfig)
 	require.NoError(t, err)
-	cc1, _ := testEnv.NewRCConnection(agentID, svc)
-	defer cc1.Close()
 	svc.Start()
 	defer svc.Stop()
 
@@ -134,12 +129,14 @@ func TestSwitch(t *testing.T) {
 	assert.NoError(t, err)
 	// some time to publish stuff
 	time.Sleep(1 * time.Second)
-	//
-	//// throw a switch
-	////cl := hc.HandleActionFlow("isy", nodeID, vocab.VocabValue, "true")
-	//svc.SwitchOnOff(deckThingLightsID, name, "true")
-	//deckSwitch := svc.GetNode(deckThingLightsID)
-	//require.NotNilf(t, deckSwitch, "Switch %s not found", deckLightsID)
+
+	// throw a switch
+	//cl := hc.HandleActionFlow("isy", nodeID, vocab.VocabValue, "true")
+	// things := svc.GetIsyThings()
+	// things[0].Set
+	// svc.SwitchOnOff(deckThingLightsID, name, "true")
+	// deckSwitch := svc.GetIsyThing(deckThingLightsID)
+	// require.NotNilf(t, deckSwitch, "Switch %s not found", deckLightsID)
 	//
 	//switchInput := svc.GetInputByNodeHWID(deckSwitch.HWID, types.InputTypeSwitch, types.DefaultInputInstance)
 	//require.NotNil(t, switchInput, "Input of switch node not found on address %s", deckSwitch.Address)

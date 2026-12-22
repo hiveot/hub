@@ -49,12 +49,6 @@ func (it *IsyDimmerThing) MakeTD() *wot.TD {
 	return tdi
 }
 
-func (it *IsyDimmerThing) HandleConfigRequest(
-	req *msg.RequestMessage, replyTo msg.ResponseHandler) (err error) {
-
-	return errors.New("unknown config: " + req.Name)
-}
-
 // HandleActionRequest handles request to execute an action on this device
 // actionID string as defined in the action affordance
 // newValue is not used as these actions do not carry a parameter
@@ -87,9 +81,25 @@ func (it *IsyDimmerThing) HandleActionRequest(
 		err = replyTo(resp)
 
 		// TODO: handle event from gateway using websockets. For now just assume this worked.
-		err = it.HandleValueUpdate(req.Name, "", newValue)
+		err = it.HandleValueUpdate(req.Name, newValue)
 	}
 	return err
+}
+
+func (it *IsyDimmerThing) HandleConfigRequest(
+	req *msg.RequestMessage, replyTo msg.ResponseHandler) (err error) {
+
+	return errors.New("unknown config: " + req.Name)
+}
+
+// Handle the ISY dimmer status update and publish its property
+func (it *IsyDimmerThing) OnEvent(ev isy.ISYEvent) {
+	propName := ev.Action.UOM
+	newValue := ev.Action.Value
+
+	// TODO: indicate an error status on the Thing; maybe a 'connected' property?
+	// TODO: handle Fade Up/Down, Brighten and Dim events
+	it.HandleValueUpdate(propName, newValue)
 }
 
 // Start using the ISY dimmer.
@@ -103,7 +113,7 @@ func (it *IsyDimmerThing) Start() {
 
 // NewIsyDimmerThing creates a new instance of an ISY dimmer.
 // Call Init() before use
-func NewIsyDimmerThing(ic *isy.IsyGWAPI,
+func NewIsyDimmerThing(ic *isy.IsyAPI,
 	thingID string, node *isy.IsyNode, prodInfo InsteonProduct, hwVersion string,
 ) *IsyDimmerThing {
 

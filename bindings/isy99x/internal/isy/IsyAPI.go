@@ -48,17 +48,21 @@ type ISYConfiguration struct {
 	//} `xml:"configuration"`
 }
 
-// IsyGWAPI manages the connection to the ISY99x gateway
+// IsyAPI manages the connection to the ISY99x gateway
 // This supports publishing REST and Soap requests.
 // Use of WebSockets is tbd
-type IsyGWAPI struct {
-	// address contains the IP address of the ISY gateway, or a path to a file.
+type IsyAPI struct {
+	// address contains the address|hostname:port  of the ISY gateway.
 	// if address starts with file:// then this is used to read from a
 	// (simulation) file named <address>/<restPath>.xml
 	address  string
 	login    string // Basic Auth login name
 	password string // Basic Auth password
+	// subscrURL string // websocket connection URL for event subscription
 	//simulation map[string]string // map used when in simulation
+
+	// the cancel function for the websocket connection
+	cancelFn func()
 
 	isConnected atomic.Bool
 
@@ -67,14 +71,45 @@ type IsyGWAPI struct {
 
 	// mutex to protect reconnection
 	mux sync.RWMutex
+
+	// Event Handlers
+	// A node property reports a change
+	onPropChange func(nodeID string, name string, newValue string)
+	// Gateway added a new node
+	onNodeAdded func(nodeID string)
+	// Gateway removed a node
+	onNodeRemoved func(nodeID string)
 }
 
-// Connect to the gateway and read its ID
-func (isyAPI *IsyGWAPI) Connect(
-	gwAddr string, login string, password string) (err error) {
+// Connect to the ISY gateway and read its configuration.
+//
+// Use subscribe to receive events.
+//
+// if gwAddr is empty then discover the ISY99x.
+// if gwAddr starts with file:// then this is a path to a simulation file
+//
+//	gwAddr the address:port if the ISY99x; port is required
+//	login with the ISY username
+//	password with the ISY user password
+//	onEvent with the callback when events are received
+//
+// This returns the connection, a cancel function to disconnect,
+// or an error if discovery or connection fails
+func (isyAPI *IsyAPI) Connect(gwAddr string, login string, password string,
+	onEvent func(ISYEvent)) (err error) {
 
+	isyAPI.address = gwAddr
+	isyAPI.login = login
+	isyAPI.password = password
+
+	// TBD: are these two needed at all?
+	var ctlURL string
+	var subscrURL string
 	if gwAddr == "" {
-		gwAddr, err = isyAPI.Discover(time.Second * 3)
+		gwAddr, ctlURL, subscrURL, err = isyAPI.Discover(time.Second * 3)
+		isyAPI.address = gwAddr
+		_ = ctlURL
+		_ = subscrURL
 		if err != nil {
 			isyAPI.isConnected.Store(false)
 			return err
@@ -83,30 +118,31 @@ func (isyAPI *IsyGWAPI) Connect(
 	isyAPI.mux.Lock()
 	defer isyAPI.mux.Unlock()
 
-	isyAPI.address = gwAddr
-	isyAPI.login = login
-	isyAPI.password = password
-
 	// get the ISY gateway ID and test if it is reachable
 	err = isyAPI.SendRequest("GET", "/rest/config", "", &isyAPI.isyConfig)
 	if err != nil {
 		// connection failed
 		isyAPI.isConnected.Store(false)
 	}
-	isyAPI.isConnected.Store(true)
 
-	// TODO: websocket connect
+	isyAPI.isConnected.Store(true)
 	return err
 }
 
-func (isyAPI *IsyGWAPI) Disconnect() {
+// Disconnect from the ISY99 device
+func (isyAPI *IsyAPI) Disconnect() {
 	isyAPI.isConnected.Store(false)
-	// TODO: websocket disconnect
+	if isyAPI.cancelFn != nil {
+		isyAPI.cancelFn()
+	}
 }
 
 // Discover any ISY99x gateway on the local network for 3 seconds.
-// If successful this returns the ISY99x gateway address, otherwise an error is returned.
-func (isyAPI *IsyGWAPI) Discover(timeout time.Duration) (addr string, err error) {
+// If successful this returns the ISY99x gateway address, the control base URL
+// and the websocket event URL, otherwise an error is returned.
+func (isyAPI *IsyAPI) Discover(timeout time.Duration) (
+	baseURL string, controlURL, subscribeURL string, err error) {
+
 	slog.Info("Starting discovery")
 	insteonDeviceType := "urn:udi-com:device:X_Insteon_Lighting_Device:1"
 	ctx, cancelFn := context.WithTimeout(context.Background(), timeout)
@@ -115,7 +151,7 @@ func (isyAPI *IsyGWAPI) Discover(timeout time.Duration) (addr string, err error)
 
 	if len(devices) == 0 {
 		slog.Info("No ISY99x device found")
-		return "", fmt.Errorf("no ISY99x device found")
+		return "", "", "", fmt.Errorf("no ISY99x device found")
 	}
 	// success!
 	d0 := devices[0]
@@ -126,48 +162,42 @@ func (isyAPI *IsyGWAPI) Discover(timeout time.Duration) (addr string, err error)
 		"modelName", d0.Root.Device.ModelName,
 		"modelNumber", d0.Root.Device.ModelNumber,
 	)
+	// the port is needed and cannot be assumed
+	hostAddr := d0.Location.Host + ":80"
+	urlBase := d0.Root.URLBaseStr
+	_ = urlBase
+	// this is the primary service
+	service0 := d0.Root.Device.Services[0]
+	if service0.ServiceType == "urn:udi-com:service:X_Insteon_Lighting_Service:1" {
+		// controlURL = service0.ControlURL.URL.String()
+		controlURL = service0.ControlURL.URL.String()
+		// FIXME websocket URL
+		subscribeURL = service0.EventSubURL.URL.String()
+		subscribeURL = hostAddr
+	}
 
-	return d0.Location.Host, err
+	return hostAddr, controlURL, subscribeURL, err
 }
 
-// GetNodesConfig returns info on the nodes
-//func (isyAPI *IsyAPI) GetNodesConfig() ([]eds.XMLNode, error) {
-//
-//	soapTemplate := `<s:Envelope><s:Body>
-//  <u:GetNodesConfig xmlns:u="urn:udi-com:service:X_Insteon_Lighting_Service:1">
-//  </u:GetNodesConfig>
-//</s:Body></s:Envelope>`
-//
-//	response := eds.XMLNode{}
-//	err := isyAPI.SendRequest("POST", "/services", soapTemplate, &response)
-//	if err != nil {
-//		return nil, err
-//	} else if len(response.Nodes) == 0 || len(response.Nodes[0].Nodes) == 0 {
-//		return nil, fmt.Errorf("GetNodesConfig. Unexpected result")
-//	}
-//	nodesConfig := response.Nodes[0].Nodes[0]
-//	return nodesConfig.Nodes, err
-//}
-
 // GetID returns the ISY Gateway ID
-func (isyAPI *IsyGWAPI) GetID() string {
+func (isyAPI *IsyAPI) GetID() string {
 	// Use the 'app' field as the gateway ID
 	return isyAPI.isyConfig.App
 }
 
-func (isyAPI *IsyGWAPI) IsConnected() bool {
+func (isyAPI *IsyAPI) IsConnected() bool {
 	return isyAPI.isConnected.Load()
 }
 
 // ReadNodes reads the ISY Node list
-func (isyAPI *IsyGWAPI) ReadNodes() (*IsyNodes, error) {
+func (isyAPI *IsyAPI) ReadNodes() (*IsyNodes, error) {
 	isyNodes := IsyNodes{}
 	err := isyAPI.SendRequest("GET", "/rest/nodes", "", &isyNodes)
 
 	return &isyNodes, err
 }
 
-func (isyAPI *IsyGWAPI) ReadNodeInfo(id string) (IsyNodeInfo, error) {
+func (isyAPI *IsyAPI) ReadNodeInfo(id string) (IsyNodeInfo, error) {
 	var nodeInfo IsyNodeInfo
 
 	err := isyAPI.SendRequest("GET", "/rest/nodes/"+id, "", &nodeInfo)
@@ -175,7 +205,7 @@ func (isyAPI *IsyGWAPI) ReadNodeInfo(id string) (IsyNodeInfo, error) {
 }
 
 // Rename sets a new friendly name of the ISY device
-func (isyAPI *IsyGWAPI) Rename(nodeID string, newName string) error {
+func (isyAPI *IsyAPI) Rename(nodeID string, newName string) error {
 	// Post a SOAP message as no REST api exists for this
 	soapTemplate := `<s:Envelope><s:Body>
   <u:RenameNode xmlns:u="urn:udi-com:service:X_Insteon_Lighting_Service:1">
@@ -198,13 +228,13 @@ func (isyAPI *IsyGWAPI) Rename(nodeID string, newName string) error {
 //	restPath contains REST or /services SOAP path to send the request to.
 //	body optional body for post
 //	 If it starts with file:// then read from (simulation) file named <address>/<restPath>.xml
-func (isyAPI *IsyGWAPI) SendRequest(method string, restPath string, body string, response interface{}) error {
+func (isyAPI *IsyAPI) SendRequest(method string, restPath string, body string, response interface{}) error {
 	// if address is a file then load content from file. Intended for testing
 	if strings.HasPrefix(isyAPI.address, "file://") {
 		filename := path.Join(isyAPI.address[7:], restPath+".xml")
 		buffer, err := os.ReadFile(filename)
 		if err != nil {
-			slog.Error("IsyGWAPI.SendRequest: Unable to read ISY data from file", "filename", filename, "err", err)
+			slog.Error("IsyAPI.SendRequest: Unable to read ISY data from file", "filename", filename, "err", err)
 			return err
 		}
 		err = xml.Unmarshal(buffer, &response)
@@ -229,15 +259,15 @@ func (isyAPI *IsyGWAPI) SendRequest(method string, restPath string, body string,
 	resp, err := client.Do(req)
 
 	if err != nil {
-		slog.Error("IsyGWAPI.SendRequest: Unable to read ISY device", "URL", isyURL, "err", err)
+		slog.Error("IsyAPI.SendRequest: Unable to read ISY device", "URL", isyURL, "err", err)
 		return err
 	} else if resp.StatusCode == 401 {
-		msg := fmt.Sprintf("IsyGWAPI.SendRequest: login failed. User '%s' is Unauthorized", isyAPI.login)
+		msg := fmt.Sprintf("IsyAPI.SendRequest: login failed. User '%s' is Unauthorized", isyAPI.login)
 		slog.Warn(msg)
 		err = errors.New(msg)
 		return err
 	} else if resp.StatusCode != 200 {
-		msg := fmt.Sprintf("IsyGWAPI.SendRequest: Error code return by ISY device %s: %v", isyURL, resp.Status)
+		msg := fmt.Sprintf("IsyAPI.SendRequest: Error code return by ISY device %s: %v", isyURL, resp.Status)
 		slog.Warn(msg)
 		err = errors.New(msg)
 		return err
@@ -259,13 +289,30 @@ func (isyAPI *IsyGWAPI) SendRequest(method string, restPath string, body string,
 	return err
 }
 
-// NewIsyAPI create an ISY connection handler instance.
-//
-//	gwAddress is the ip address of the gateway, or "file://<path>" to a simulation xml file
-//	login to gateway device
-//	password to gateway device
-func NewIsyAPI() *IsyGWAPI {
-	isy := &IsyGWAPI{}
+// Subscribe to the ISY to receive events
+// Call the cancelFn to unsubscribe and disconnect.
+func (isyAPI *IsyAPI) Subscribe(onEvent func(ISYEvent)) (cancelFn func(), err error) {
+
+	// use context to disconnect the subscription
+	ctx, cancelCtx := context.WithCancel(context.Background())
+	isyAPI.cancelFn = func() {
+		cancelCtx()
+	}
+
+	// start handling incoming events
+	go func() {
+		err = SubscribeWithSocket(ctx,
+			isyAPI.address, isyAPI.login, isyAPI.password, onEvent)
+		if err != nil {
+			cancelCtx()
+		}
+	}()
+	return cancelFn, nil
+}
+
+// NewIsyAPI create an ISY connection handler instance using the rest api.
+func NewIsyAPI() *IsyAPI {
+	isy := &IsyAPI{}
 	//isy.simulation = make(map[string]string)
 	return isy
 }
