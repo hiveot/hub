@@ -1,3 +1,4 @@
+// Definition of ISY node data types
 package isy
 
 // IsyNodes Collection of ISY99x nodes. Example:

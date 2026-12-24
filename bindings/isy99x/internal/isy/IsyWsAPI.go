@@ -12,13 +12,13 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-// Establish a websocket connect to ISY99x to receive events.
+// Establish a websocket connect to ISY994 to receive events.
 //
-// Note: this only works for firmware 4.2.3 which is for ISY994i only
-// Note: not currently used as IsySocket seems to be sufficient at the moment,
+// Note: this only works for firmware 4.2.3 which is for ISY994 only.
+// Note: not currently used as IsySocketAPI seems to be sufficient at the moment,
 // and I dont have a 994 to test this.
 //
-// TODO: test this code. I don't have an isy994i though.
+// TODO: test this code
 // TODO: support TLS socket connections
 //
 //	ctx is the context passed to the dialer; used to cancel the connection

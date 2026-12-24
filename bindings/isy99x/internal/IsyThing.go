@@ -9,6 +9,7 @@ import (
 	"github.com/hiveot/hivekit/go/api/vocab"
 	wot "github.com/hiveot/hivekit/go/api/wot"
 	"github.com/hiveot/hivekit/go/cells/thing"
+	"github.com/hiveot/hivekit/go/utils"
 	"github.com/hiveot/hub/bindings/isy99x/internal/isy"
 )
 
@@ -75,14 +76,22 @@ func (it *IsyThing) HandleRequest(
 	case wot.OpWriteProperty:
 
 		// The title is the friendly name of the node
-		if req.Name == wot.WoTTitle {
+		switch req.Name {
+		case wot.WoTTitle:
 			newName := req.ToString(0)
 			err = it.isyAPI.Rename(it.node.Address, newName)
 			if err == nil {
 				// TODO: use ISY WebSocket to receive confirmation of change
 				_ = it.HandleValueUpdate(wot.WoTTitle, newName)
 			}
-		} else {
+		case vocab.PropDeviceEnabled:
+			// FIXME input is enum enabled|disabled
+			isEnabled := utils.DecodeAsBool(req.Input)
+			err = req.DecodeInput(&isEnabled)
+			if err == nil {
+				it.SetEnabled(isEnabled)
+			}
+		default:
 			err = fmt.Errorf("HandleRequest unsupported request '%s' for thingID '%s'",
 				req.Name, req.ThingID)
 		}
@@ -101,7 +110,8 @@ func (it *IsyThing) HandleValueUpdate(propName string, newValue string) (err err
 
 	// todo: handle communication errors
 	// control _3, action=NE (node error)
-	it.SetProperty(propName, newValue)
+	changed := it.SetProperty(propName, newValue)
+	_ = changed
 
 	return err
 }
@@ -139,25 +149,33 @@ func (it *IsyThing) MakeTD() *wot.TD {
 		SetAtType(vocab.PropDeviceHardwareVersion)
 
 	//--- configuration
-	prop = tdoc.AddPropertyAsString(vocab.PropDeviceEnabledDisabled, "Enabled/disabled", "")
-	prop.SetAtType(vocab.PropDeviceEnabledDisabled)
-	prop.Description = "Whether or not the node is enabled (plugged in). Note: this feature only works on 99 Series"
-	prop.Enum = []interface{}{"enabled", "disabled"}
-	//prop.ReadOnly = false // TODO: support for enabled/disabled
+	prop = tdoc.AddPropertyAsBool(
+		vocab.PropDeviceEnabled, "Enabled/disabled", "Enabled status of the ISY node")
+	prop.SetAtType(vocab.PropDeviceEnabled)
+	prop.Description = "Whether or not the node is enabled for use."
+	prop.Enum = []interface{}{"disabled", "enabled"} // disabled 0, enabled 1
+	prop.ReadOnly = false
 
 	prop = tdoc.AddPropertyAsString(tdoc.Title, "Title", "").
 		SetAtType(vocab.PropDeviceTitle)
 	prop.ReadOnly = false
+
 	return tdoc
 }
 
 // Handle the ISY event received from the ISY99x gateway
 func (igw *IsyThing) OnEvent(ev isy.ISYEvent) {
+	// detect status update
 }
 
 // RefreshProperties returns the property values, set with read
 func (it *IsyThing) RefreshProperties(onlyChanges bool) {
 	// nothing to do here
+}
+
+// Enable/Disable this ISY Thing
+func (it *IsyThing) SetEnabled(enabled bool) error {
+	return it.isyAPI.SetEnabled(it.GetNode().Address, enabled)
 }
 
 // Start using the ISY Thing.
@@ -173,15 +191,15 @@ func (it *IsyThing) Start() {
 	// "ThingID", it.GetID(), "err", err.Error())
 	// }
 
-	enabledDisabled := "enabled"
+	isEnabled := true
 	if strings.ToLower(it.node.Enabled) != "true" {
-		enabledDisabled = "disabled"
+		isEnabled = false
 	}
 	prodInfo := it.productInfo
 	props := map[string]any{
 		"deviceType":                    it.deviceType,
 		"flag":                          fmt.Sprintf("0x%X", it.node.Flag),
-		vocab.PropDeviceEnabledDisabled: enabledDisabled,
+		vocab.PropDeviceEnabled:         isEnabled,
 		vocab.PropDeviceDescription:     prodInfo.ProductName,
 		wot.WoTTitle:                    it.node.Name,
 		vocab.PropDeviceModel:           prodInfo.Model,

@@ -81,9 +81,40 @@ type IsyAPI struct {
 	onNodeRemoved func(nodeID string)
 }
 
+// Add a node when the ID is known
+func (isyAPI *IsyAPI) AddNode(nodeID string) (err error) {
+
+	// Add a node directly to the gateway using its 6-digit Insteon hex address.
+	// There is no need to start linking.
+	linkFlag := 2
+	xmlParams := fmt.Sprintf(`<nodeAddress>%s</nodeAddress>
+      <nodeName>%s</nodeName>
+      <nodeType>0</nodeType>
+      <flag>%d</flag>`,
+		nodeID, linkFlag)
+
+	_, err = SendSOAPRequest("AddNode", xmlParams, isyAPI.address, isyAPI.login, isyAPI.password)
+	return err
+}
+
+// Send a CancelNodesDiscovery SOAP command.
+// This returns an error if the request could not be delivered.
+func (isyAPI *IsyAPI) CancelNodesDiscovery() error {
+	slog.Info("CancelNodesDiscovery")
+
+	// 2. Stop Linking Mode (equivalent to clicking "Finish" in the Admin Console)
+	resp, err := SendSOAPRequest("CancelNodesDiscovery", "", isyAPI.address, isyAPI.login, isyAPI.password)
+	if err != nil {
+		slog.Warn("Error stopping linking", "err", err.Error())
+		return err
+	}
+	slog.Info("CancelNodesDiscovery", slog.String("response", string(resp)))
+	return nil
+}
+
 // Connect to the ISY gateway and read its configuration.
 //
-// Use subscribe to receive events.
+// Use Subscribe() to start receiving events.
 //
 // if gwAddr is empty then discover the ISY99x.
 // if gwAddr starts with file:// then this is a path to a simulation file
@@ -102,14 +133,9 @@ func (isyAPI *IsyAPI) Connect(gwAddr string, login string, password string,
 	isyAPI.login = login
 	isyAPI.password = password
 
-	// TBD: are these two needed at all?
-	var ctlURL string
-	var subscrURL string
 	if gwAddr == "" {
-		gwAddr, ctlURL, subscrURL, err = isyAPI.Discover(time.Second * 3)
+		gwAddr, _, _, err = isyAPI.Discover(time.Second * 3)
 		isyAPI.address = gwAddr
-		_ = ctlURL
-		_ = subscrURL
 		if err != nil {
 			isyAPI.isConnected.Store(false)
 			return err
@@ -177,6 +203,30 @@ func (isyAPI *IsyAPI) Discover(timeout time.Duration) (
 	}
 
 	return hostAddr, controlURL, subscribeURL, err
+}
+
+// Send a discover nodes SOAP command
+// This must be followed by a CancelNodesDsicovery command when ended.
+// TODO: should adding cancel automatically when a device is found?
+//
+// Linking progress can be tracked using events with control _3 and action SN when started
+// and action SC when completed.
+func (isyAPI *IsyAPI) DiscoverNodes() (err error) {
+	// Use SOAP DiscoverNodes command
+	slog.Info("DiscoverNodes")
+
+	// Link Management Options. DiscoverNodes uses the default linking behavior (adding devices
+	// and keeping existing links). If you want to erase existing links on the device during
+	// linking, pass <flag>0</flag> inside <u:DiscoverNodes> (or <flag>1</flag> to keep
+	// existing links, <flag>2</flag> to add devices found in existing links).
+	resp, err := SendSOAPRequest("DiscoverNodes", "", isyAPI.address, isyAPI.login, isyAPI.password)
+	if err != nil {
+		slog.Warn("StartLinking: Error", "err", err.Error())
+		return err
+	}
+
+	slog.Info("StartLinking", slog.String("response", string(resp)))
+	return nil
 }
 
 // GetID returns the ISY Gateway ID
@@ -286,6 +336,25 @@ func (isyAPI *IsyAPI) SendRequest(method string, restPath string, body string, r
 		_ = resp.Body.Close()
 	}
 
+	return err
+}
+
+// Remove a node from the gateway
+func (isyAPI *IsyAPI) RemoveNode(nodeID string) error {
+	xmlParams := fmt.Sprintf(`<nodeAddress>%s</nodeAddress>`, nodeID)
+
+	_, err := SendSOAPRequest("RemoveNode", xmlParams, isyAPI.address, isyAPI.login, isyAPI.password)
+	return err
+}
+
+// Enable/disable a node
+func (isyAPI *IsyAPI) SetEnabled(nodeID string, enabled bool) (err error) {
+	state := "0"
+	if enabled {
+		state = "1"
+	}
+	xmlParams := fmt.Sprintf(`<node>%s</node><flag>%s</flag>`, nodeID, state)
+	_, err = SendSOAPRequest("SetNodeEnabled", xmlParams, isyAPI.address, isyAPI.login, isyAPI.password)
 	return err
 }
 

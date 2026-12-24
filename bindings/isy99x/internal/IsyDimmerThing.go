@@ -7,12 +7,21 @@ import (
 	"github.com/hiveot/hivekit/go/api/msg"
 	"github.com/hiveot/hivekit/go/api/vocab"
 	"github.com/hiveot/hivekit/go/api/wot"
+	"github.com/hiveot/hivekit/go/utils"
 	"github.com/hiveot/hub/bindings/isy99x/internal/isy"
 )
 
-// IsyDimmerThing is a general-purpose dimmer switch
+// IsyDimmerThing is a general-purpose dimmer switch.
+// This is untested as no dimmer is available for testing.
 type IsyDimmerThing struct {
 	*IsyThing
+}
+
+// Get the switch status
+func (it *IsyDimmerThing) GetStatus() int {
+
+	v := utils.DecodeAsInt(it.node.Property.Value)
+	return v
 }
 
 // GetValues returns the property and event values for publication
@@ -100,6 +109,16 @@ func (it *IsyDimmerThing) OnEvent(ev isy.ISYEvent) {
 	// TODO: indicate an error status on the Thing; maybe a 'connected' property?
 	// TODO: handle Fade Up/Down, Brighten and Dim events
 	it.HandleValueUpdate(propName, newValue)
+}
+
+// Set the dimmer value
+func (it *IsyDimmerThing) SetStatus(value int) error {
+
+	nodeAddr := it.GetNode().Address
+	// Post the new value
+	restPath := fmt.Sprintf("/rest/nodes/%s/cmd/%d", nodeAddr, value)
+	err := it.isyAPI.SendRequest("GET", restPath, "", nil)
+	return err
 }
 
 // Start using the ISY dimmer.

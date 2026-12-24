@@ -21,12 +21,14 @@ func NewOWServerGateway(
 }
 
 // Factory method for creating a service instance
-// todo handle config
-func NewOWServerFactory(f api.ICellFactory) (api.IHiveCell, error) {
+func NewOWServerFactory(f api.ICellFactory, def *api.CellDefinition) (api.IHiveCell, error) {
 	env := f.GetEnvironment()
-	thingID := owserver.OWServerCellType
-	storePath := filepath.Join(env.StoresDir, thingID)
-	cfg := owserver.NewOWServerConfig()
-	svc, err := NewOWServerGateway(thingID, storePath, cfg)
+
+	var cfg *owserver.OWServerConfig
+	if def.Config != nil {
+		cfg = def.Config.(*owserver.OWServerConfig)
+	}
+	storePath := filepath.Join(env.StoresDir, env.ClientID)
+	svc, err := NewOWServerGateway(env.ClientID, storePath, cfg)
 	return svc, err
 }

@@ -73,7 +73,7 @@ func TestStartStop(t *testing.T) {
 	t.Logf("---%s---\n", t.Name())
 
 	var weatherConfig = weather.NewWeatherConfig()
-	svc, err := weather_pkg.NewWeatherService("", storePath, &weatherConfig)
+	svc, err := weather_pkg.NewWeatherService("", storePath, weatherConfig)
 	require.NoError(t, err)
 
 	// dont blow up
@@ -94,7 +94,7 @@ func TestCreateLocationTD(t *testing.T) {
 	testEnv := testenv.NewTestEnv(true)
 	storePath := testEnv.Env.GetStorageDir("weather")
 
-	svc, err := internal.NewWeatherService("", storePath, &weatherConfig)
+	svc, err := internal.NewWeatherService("", storePath, weatherConfig)
 	require.NoError(t, err)
 	// svc.Start()
 
@@ -115,7 +115,7 @@ func TestHeartbeat(t *testing.T) {
 	testEnv := testenv.NewTestEnv(true)
 	storePath := testEnv.Env.GetStorageDir("weather")
 
-	svc, err := internal.NewWeatherService("", storePath, &weatherConfig)
+	svc, err := internal.NewWeatherService("", storePath, weatherConfig)
 	require.NoError(t, err)
 
 	// a consumer for receiving weather events
@@ -140,7 +140,7 @@ func TestUpdateLocation(t *testing.T) {
 	var weatherConfig = weather.NewWeatherConfig()
 	weatherConfig.Locations = locations
 
-	svc, err := internal.NewWeatherService("", storePath, &weatherConfig)
+	svc, err := internal.NewWeatherService("", storePath, weatherConfig)
 
 	require.NoError(t, err)
 

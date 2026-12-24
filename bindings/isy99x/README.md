@@ -1,38 +1,34 @@
 # ISY99x Protocol Binding
 
-ISY99 is a legacy gateway for the Insteon protocol. It is not longer produced and replaced by the ISY994. The ISY994 also works with this binding, albeit limited to what the ISY99 can do.
+ISY99/ISY994 are legacy gateways for the Insteon protocol. These are end of life and are no longer produced. This binding provides basic support for both devices but is limited to what ISY99 can handle supports. This includes discovery of devices, reading their status and controlling switches and dimmer actuators.
 
-The intent of this binding implementation is to be able to use some basic devices that are commonly used, mostly insteon switches. As Insteon is a legacy protocol not much development effort is to be expected.
+The intent of this binding is to be able to keep using old insteon devices that people still have laying around instead of throwing them out. 
 
-A future version will migrate to a binding that uses the mqtt-insteon library to talk directly to the PLM modem.
+For the future, the intent is to create a separate binding that uses a 3rd party maintained insteon library such as mqtt-insteon (python) for support of Insteon PLM's. In the interim this binding will remain operational.
 
 ## Status
 
-This binding is a simple functional POC that is able to identify the Insteon device and issue basic commands.
+This binding is functional. 
+
+Capabilities:
+1. basic configuration of insteon devices
+2. control switches and dimmer nodes
+3. subscribes to insteon events for status changes
 
 Limitations:
-1. only basic configuration
-2. only basic actions
-3. only support for switches and dimmer nodes
-4. uses polling instead of subscription to ISY events
-5. no support for ISY scenes and programs
-6. no support for ISY ZWave or UPB  
-7. the vocabulary mapping of property/event/action names is inconsistent. This needs to be fixed in hiveot itself first. 
+1. no support for ISY scenes and programs
+2. no support for ISY ZWave 
+3. no support for energy management and environmental control
 
-Future:
-A planned improvement is to use ISY websocket interface.
-
-Other restrictions need further development. The question is whether it is worth the effort.
-
+Support for other insteon devices such as power management could be added. The question is whether it is worth the effort and if there is any interest in this.
 
 
 ## Dependencies
 
-This binding requires the use of an ISY99x INSTEON gateway device and a PLM device modem for connecting to the power net.
+This binding requires the use of an ISY99 or ISY99x INSTEON gateway device and a PLM device modem for connecting to the power net.
 For testing this uses a simulation file.
 
 ## Configuration
 
-Edit isy99.yaml with the ISY99 gateway address and login name/password. The gateway can also be configured through the gateway Thing 'gatewayAddress' configuration.
-
+Edit config/isy99.yaml with the ISY99 gateway address and login name/password. 
 See config files in ./test as examples.

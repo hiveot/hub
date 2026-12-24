@@ -17,11 +17,19 @@ const (
 	// events
 
 	// actions
-	ActionRemoveLink   = "remove-link"
-	ActionStartLinking = "start-linking"
+	// Add a known node: request name = nodeID
+	ActionAddNode = "add-node"
+	// Remove a node request name = input: nodeID
+	ActionRemoveNode = "remove-node"
+
+	// StartDiscovery discover and add new nodes
+	//	input: timeoutSec - timeout in seconds after which to stop automatically
+	ActionStartDiscovery = "start-discover-nodes"
+	//	StopDiscovery stop the discovery process if it is still running
+	ActionStopDiscovery = "stop-discover-nodes"
 )
 
-// IIsyThing is the interface implemented by nodes that are things
+// IIsyThing is the interface implemented by all nodes that are things
 type IIsyThing interface {
 	// *thing.ExposedThing
 	api.IHiveCell
@@ -44,4 +52,38 @@ type IIsyThing interface {
 
 	// RefreshProperties loads and publishes node property values
 	RefreshProperties(onlyChanges bool)
+
+	// Enable/Disable an ISY device; this updates the enabled configuration.
+	SetEnabled(enabled bool) error
+}
+
+// IIsyGatewayThing is the interface implemented by the ISY gateway Thing
+type IIsyGatewayThing interface {
+	// AddNode adds a known node without the need to run discovery
+	//
+	//	nodeID is the ISY node ID in hex format "aa bb cc dd"
+	//
+	// This returns the thingID of the node, or an error if the request cannot
+	// be passed to the gateway.
+	AddNode(nodeID string) error
+
+	// RemoveNode removes an existing node from the ISY gateway
+	//
+	//	nodeID is the ISY node ID in hex format "aa bb cc dd"
+	//
+	// This returns an error if the request cannot be passed to the gateway
+	RemoveNode(nodeID string) error
+
+	// StartDiscovery starts the process of discovering and adding nodes
+	// The user has to press the pairing button on the node for 5 seconds
+	//
+	//	timeoutSec is the maximum time to run the discovery process
+	//
+	// This returns an error if the request cannot be passed to the gateway
+	StartDiscovery(timeoutSec int) error
+
+	// StopDiscovery ends the discovery process, if it is running
+	//
+	// This returns an error if the request cannot be passed to the gateway
+	StopDiscovery() error
 }

@@ -58,7 +58,7 @@ func main() {
 	// create a hub connection for this service
 	// this performs discovery and obtains a directory TDD, and connects to
 	// the server using either env.ServerURL or the directory URL.
-	r, f, err := rcdevice_recipe.NewRCDeviceRecipe(env, nil)
+	r, f, err := rcdevice_recipe.CreateRCDeviceRecipe(env, nil)
 	_ = f
 	if err != nil {
 		fmt.Println("Startup failed: " + err.Error())

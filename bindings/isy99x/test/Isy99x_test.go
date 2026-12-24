@@ -21,7 +21,11 @@ import (
 //
 // .xml is appended   path of the simulation test files with
 // For example reading the isy gateway: ../test/rest/config.xml
-var appConfig = &config.Isy99xConfig{}
+var appConfig = &config.Isy99xConfig{
+	IsyAddress: "",
+	LoginName:  "",
+	Password:   "",
+}
 
 var testConfigFolder = "../test"
 var nodesFile = testConfigFolder + "/isy99-nodes.json"
@@ -30,23 +34,14 @@ var nodesFile = testConfigFolder + "/isy99-nodes.json"
 var tempDir = path.Join(os.TempDir(), "test-isy99x")
 var testEnv *testenv.TestEnv
 
-// these are for testing a live device
-const testLogin = "test" //"test"
-const testPass = "test"  // "test"
-
 // TestMain run test server and use the project test folder as the home folder.
 // All tests are run using the simulation file.
 func TestMain(m *testing.M) {
 	// setup environment
 	cwd, _ := os.Getwd()
-	simulationRoot := "file://" + cwd
+	testURL := "file://" + cwd
 	utils.SetLogging("info", "")
-	_ = simulationRoot
-
-	// If IsyAddress is empty, try discovery on the local network
-	appConfig.IsyAddress = simulationRoot
-	appConfig.LoginName = testLogin
-	appConfig.Password = testPass
+	appConfig.IsyAddress = testURL
 
 	//
 	testEnv = testenv.NewTestEnv(true)

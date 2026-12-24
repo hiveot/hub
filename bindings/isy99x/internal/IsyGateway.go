@@ -170,6 +170,13 @@ type IsyGateway struct {
 // 	return thingID
 // }
 
+// Add a known isy node to the ISY gateway.
+// The node must be plugged in.
+func (igw *IsyGateway) AddNode(nodeID string) error {
+	err := igw.isyAPI.AddNode(nodeID)
+	return err
+}
+
 // CreatesIsyThing creates a new 'Thing' connected to this gateway.
 func (igw *IsyGateway) CreateIsyThing(node *isy.IsyNode) (isy99x.IIsyThing, error) {
 	var isyThing isy99x.IIsyThing
@@ -309,16 +316,31 @@ func (igw *IsyGateway) CreateTD() *wot.TD {
 	// TODO: any events?
 
 	// TODO: other actions?
-	action := tdoc.AddAction(isy99x.ActionStartLinking, "Start Linking",
-		"1. Press and hold the 'Set' button on your Insteon device for 3-5 seconds.\n"+
-			"2. Repeat step 1 for as many devices as you would like to link.\n"+
-			"3. When done, select 'Finish' on the menu.", nil)
+	action := tdoc.AddAction(isy99x.ActionAddNode, "Add Node",
+		"Add a known ISY node by providing its number as labelled on the device.\n"+
+			"Plug the node into an outlet first.", &wot.DataSchema{
+			Title: "Node ID",
+			Type:  wot.DataTypeString,
+		})
+
 	_ = action
-	action = tdoc.AddAction(isy99x.ActionRemoveLink, "Remove Link",
+
+	action = tdoc.AddAction(isy99x.ActionRemoveNode, "Remove Node",
 		"1. Press and hold the 'Set' button on the Insteon device to unlink, for 3-5 seconds.\n"+
 			"2. Repeat step 1 for as many devices as you would like to remove.\n"+
 			"3. When done, select 'Finish' on the menu.", nil)
 	_ = action
+
+	action = tdoc.AddAction(isy99x.ActionStartDiscovery, "Start Node Discovery",
+		"1. Press and hold the 'Set' button on your Insteon device for 3-5 seconds.\n"+
+			"2. Repeat step 1 for as many devices as you would like to link.\n"+
+			"3. When done, select 'Finish' on the menu.", nil)
+	_ = action
+
+	action = tdoc.AddAction(isy99x.ActionStopDiscovery, "Stop Node Discovery",
+		"End a running discovery session", nil)
+	_ = action
+
 	return tdoc
 }
 
@@ -364,10 +386,24 @@ func (igw *IsyGateway) HandleRequest(
 		switch req.Operation {
 		case wot.OpInvokeAction:
 			switch req.Name {
-			case isy99x.ActionRemoveLink:
-				err = igw.RemoveLink(req.Name)
-			case isy99x.ActionStartLinking:
-				err = igw.StartLinking()
+
+			case isy99x.ActionAddNode:
+				var nodeID string
+				req.DecodeInput(&nodeID)
+				err = igw.AddNode(nodeID)
+
+			case isy99x.ActionRemoveNode:
+				var nodeID string
+				req.DecodeInput(&nodeID)
+				err = igw.RemoveNode(nodeID)
+
+			case isy99x.ActionStartDiscovery:
+				var timeout int
+				req.DecodeInput(&timeout)
+				err = igw.StartDiscovery(timeout)
+
+			case isy99x.ActionStopDiscovery:
+				err = igw.StopDiscovery()
 			default:
 				err = fmt.Errorf("HandleGatewayRequest: Unknown action '%s'", req.Name)
 			}
@@ -444,11 +480,25 @@ func (igw *IsyGateway) onEvent(ev isy.ISYEvent) {
 	}
 	slog.Info("onEvent", slog.String("control", ev.Control),
 		slog.String("Node", ev.Node), slog.String("value", ev.Action.Value))
-	if ev.Control == "_1" {
+	switch ev.Control {
+	case "_1":
 		// event status
 		return
-	} else if ev.Node == "" {
-		// handle system level events here
+	case "_3": // node change
+		// action SC=discovery complete, SN=discovering nodes
+	case "_4": // system configuration updated
+		// action 0=time changed, 1=time config changed, 2=ntp updated, ...
+		// we're not tracking any of these
+	case "_5": // system status change
+		// action 0=not busy, 1=busy, 2=idle, 3=safe mode
+
+	case "_7":
+		// progress report
+		// action 1=update
+		return
+	}
+	if ev.Node == "" {
+		// not node events
 		return
 	}
 
@@ -505,7 +555,7 @@ func (igw *IsyGateway) ReadIsyThings() error {
 				slog.Error("Error adding ISY device. Ignored.", "err", err)
 			} else {
 				// publish the device TD (nodes dont send requests)
-				igw.WriteTD(it.MakeTD())
+				// igw.WriteTD(it.MakeTD())
 			}
 		}
 	}
@@ -602,26 +652,42 @@ func (igw *IsyGateway) RefreshStatus() error {
 	return err
 }
 
-// Remove a link.
-// This removes an ISY device, its thing instance and its TD.
-func (igw *IsyGateway) RemoveLink(linkThingID string) error {
-	return fmt.Errorf("Remove link is not yet implemented")
+// Remove a isy node link.
+// This removes an ISY node from the gateway, its thing instance and its TD.
+func (igw *IsyGateway) RemoveNode(nodeID string) error {
+	err := igw.isyAPI.RemoveNode(nodeID)
+	return err
 }
 
-// Start the linking process
+// Start the discovery process to link new devices.
 // This returns when the linking has commenced, after which an event is sent
 // and again when linking has ended.
-func (igw *IsyGateway) StartLinking() error {
-	return fmt.Errorf("Start linking is not yet implemented")
+//
+//	timeout is the time in seconds linking remains running. 0 for default.
+func (igw *IsyGateway) StartDiscovery(timeout int) error {
+	err := igw.isyAPI.DiscoverNodes()
+
+	return err
+}
+
+// End the linking process
+func (igw *IsyGateway) StopDiscovery() error {
+	err := igw.isyAPI.CancelNodesDiscovery()
+	return err
 }
 
 // Start publishes the gateway TD, its properties and start the heartbeat
 func (igw *IsyGateway) Start() {
 
-	// subscribe to events from the ISY99x
-	igw.isyAPI.Subscribe(igw.onEvent)
-
 	// Load the available Things
+	err := igw.ReadIsyThings()
+	if err == nil {
+		// read the gateway properties for use in the TD
+		igw.RefreshProperties(true)
+
+		// subscribe to events from the ISY99x
+		igw.isyAPI.Subscribe(igw.onEvent)
+	}
 	// igw.ReadIsyThings()
 
 	// publish the gateway TD
@@ -747,15 +813,10 @@ func NewIsyGateway(thingID string, cfg *config.Isy99xConfig) (*IsyGateway, error
 	}
 	// connect but wait with subscribing to events until Start
 	err = isyGW.isyAPI.Connect(cfg.IsyAddress, cfg.LoginName, cfg.Password, isyGW.onEvent)
-	if err == nil {
-		err = isyGW.ReadIsyThings()
-		// read the gateway properties for use in the TD
-		isyGW.RefreshProperties(true)
-	}
 
 	if err != nil {
 		slog.Warn("Connection with isy99x gateway failed", "err", err.Error())
 	}
-
+	var _ isy99x.IIsyGatewayThing = isyGW
 	return isyGW, nil
 }

@@ -10,7 +10,6 @@ import (
 	launcher_service "github.com/hiveot/hivekit/go/cells/launcher/service"
 	rcdevice_recipe "github.com/hiveot/hivekit/go/factory/recipes/rcdevice"
 	"github.com/hiveot/hivekit/go/utils"
-	"github.com/hiveot/hub/bindings/isy99x"
 )
 
 // The clientID used to authenticate with the server
@@ -22,14 +21,14 @@ const DefaultLauncherClientID = "launcher"
 func main() {
 	// setup environment and config
 	env := api.NewAppEnvironment("", true)
-	env.Print(1)
 	if env.ClientID == "" {
-		env.ClientID = DefaultLauncherClientID
+		env.ClientID = env.AppID
 	}
+	env.Print(1)
 	utils.SetLogging(env.LogLevel, "")
 
 	cfg := launcher.NewLauncherConfig()
-	err := env.LoadConfig(isy99x.Isy99xCellType, &cfg)
+	err := env.LoadConfig(env.ClientID, &cfg)
 	if err != nil {
 		slog.Error("Failed loading launcher config: ", "err", err)
 		os.Exit(1)
@@ -43,7 +42,7 @@ func main() {
 		slog.Error("Failed creating launcher: ", "err", err)
 		os.Exit(1)
 	}
-	r, _, err := rcdevice_recipe.NewRCDeviceRecipe(env, svc)
+	r, _, err := rcdevice_recipe.CreateRCDeviceRecipe(env, svc)
 	if err != nil {
 		fmt.Println("Launcher startup failed: " + err.Error())
 		os.Exit(1)

@@ -26,8 +26,8 @@ type WeatherConfig struct {
 }
 
 // Create a default weather configuration
-func NewWeatherConfig() WeatherConfig {
-	cfg := WeatherConfig{
+func NewWeatherConfig() *WeatherConfig {
+	cfg := &WeatherConfig{
 		Providers:       make(map[string]ProviderConfig),
 		Locations:       make(map[string]LocationConfig),
 		DefaultProvider: "",

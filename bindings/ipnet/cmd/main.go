@@ -6,6 +6,7 @@ import (
 
 	"github.com/hiveot/hivekit/go/api"
 	rcdevice_recipe "github.com/hiveot/hivekit/go/factory/recipes/rcdevice"
+	"github.com/hiveot/hivekit/go/utils"
 
 	"github.com/hiveot/hub/bindings/ipnet/config"
 	"github.com/hiveot/hub/bindings/ipnet/service"
@@ -16,9 +17,14 @@ func main() {
 
 	// use the rcdevice recipe and link the binding ExposedThing
 	env := api.NewAppEnvironment("", true)
+	if env.ClientID == "" {
+		env.ClientID = env.AppID
+	}
+	env.Print(1)
+	utils.SetLogging(env.LogLevel, "")
 
 	cfg := config.NewIPNetConfig()
-	_ = env.LoadConfig("ipnet", &cfg)
+	_ = env.LoadConfig(env.ClientID, &cfg)
 
 	thingID := config.IPNetCellType
 	// if env.ClientID != "" {
@@ -28,7 +34,7 @@ func main() {
 	binding := service.NewIpNetBinding(thingID, cfg)
 
 	// link it to the RC device recipe that handles connections.
-	r, _, err := rcdevice_recipe.NewRCDeviceRecipe(env, binding)
+	r, _, err := rcdevice_recipe.CreateRCDeviceRecipe(env, binding)
 	if err != nil {
 		fmt.Println("IPNet startup failed: " + err.Error())
 		os.Exit(1)

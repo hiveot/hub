@@ -17,14 +17,18 @@ type IsySwitchThing struct {
 	*IsyThing
 }
 
+// Get the switch status
+func (it *IsySwitchThing) GetStatus() bool {
+	v := it.node.Property.Value
+	return v == "255"
+}
+
 // HandleRequest handles request to execute an action on this device
 // actionID string as defined in the action affordance
 // newValue is not used as these actions do not carry a parameter
 func (it *IsySwitchThing) HandleRequest(
 	req *msg.RequestMessage, replyTo msg.ResponseHandler) error {
 
-	var restPath = ""
-	var newValue = ""
 	var input bool
 	var output bool
 
@@ -37,27 +41,20 @@ func (it *IsySwitchThing) HandleRequest(
 
 	// supported actions: on, off
 	if req.Name == "ST" {
-		input = utils.DecodeAsBool(req.Input)
-		newValue = "DOF"
-		if input {
-			newValue = "DON"
+		onoff := utils.DecodeAsBool(req.Input)
+		err := it.SetStatus(onoff)
+		if err != nil {
+			resp := req.CreateErrorResponse(err)
+			return replyTo(resp)
 		}
 	} else {
 		// unknown request
-		newValue = ""
 		err := fmt.Errorf("HandleRequest. Unknown req: %s", req.Name)
 		resp := req.CreateErrorResponse(err)
-		replyTo(resp)
+		return replyTo(resp)
 	}
-
-	// Post a new value
-	restPath = fmt.Sprintf("/rest/nodes/%s/cmd/%s", nodeAddr, newValue)
-	err := it.isyAPI.SendRequest("GET", restPath, "", nil)
 
 	// read the result. As this takes a while, retry every second for 5 seconds
-	if err != nil {
-		return err
-	}
 	// return a 'running' status while reading back the result
 	//send a 'running' ActionStatus message
 	//ag.PubActionStatus(req)
@@ -91,7 +88,7 @@ func (it *IsySwitchThing) HandleRequest(
 		}
 		if !hasUpdated {
 			// no update, consider this failed
-			err = fmt.Errorf("No response from device")
+			err := fmt.Errorf("No response from device")
 			resp = req.CreateResponse(output, err)
 		} else {
 			// completed
@@ -166,6 +163,20 @@ func (it *IsySwitchThing) OnEvent(ev isy.ISYEvent) {
 // RefreshProperties reloads the state of the device and publish changes
 func (it *IsySwitchThing) RefreshProperties(onlyChanges bool) {
 	// TODO: load device
+}
+
+// Set the switch status
+func (it *IsySwitchThing) SetStatus(onoff bool) error {
+
+	nodeAddr := it.GetNode().Address
+	newValue := "DOF"
+	if onoff {
+		newValue = "DON"
+	}
+	// Post the new value
+	restPath := fmt.Sprintf("/rest/nodes/%s/cmd/%s", nodeAddr, newValue)
+	err := it.isyAPI.SendRequest("GET", restPath, "", nil)
+	return err
 }
 
 // NewIsySwitchThing creates a new instance of an ISY switch.

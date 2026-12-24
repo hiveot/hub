@@ -1,4 +1,10 @@
-package internal
+package service
+
+import (
+	"github.com/hiveot/hivekit/go/api"
+	"github.com/hiveot/hub/bindings/isy99x/config"
+	"github.com/hiveot/hub/bindings/isy99x/internal"
+)
 
 // import (
 // 	"log/slog"
@@ -95,3 +101,15 @@ package internal
 
 // 	return svc, err
 // }
+
+// Create a weather service instance with the given environment and config
+func NewIsyBindingFactory(f api.ICellFactory, def *api.CellDefinition) (api.IHiveCell, error) {
+	env := f.GetEnvironment()
+	var cfg *config.Isy99xConfig
+	if def.Config != nil {
+		cfg = def.Config.(*config.Isy99xConfig)
+	}
+
+	svc, err := internal.NewIsyGateway(env.ClientID, cfg)
+	return svc, err
+}

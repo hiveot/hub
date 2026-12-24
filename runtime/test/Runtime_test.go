@@ -75,7 +75,7 @@ func createRCThing(rt *pkg.HubRuntime, clientID string) (
 	rcenv.SetCACert(caCert, caKey)
 	rcenv.ClientID = clientID
 	rcenv.ServerURL = rt.GetConnectURLs()[0]
-	r, f, err := rcdevice_recipe.NewRCDeviceRecipe(rcenv, eThing)
+	r, f, err := rcdevice_recipe.CreateRCDeviceRecipe(rcenv, eThing)
 	_ = f
 	return r, eThing, err
 }
@@ -110,7 +110,7 @@ func TestLoginAsAgent(t *testing.T) {
 	// Share the same environment for testing but with the device client
 	deviceEnv := *env
 	deviceEnv.ClientID = agentID
-	rcDevice, _, err := rcdevice_recipe.NewRCDeviceRecipe(&deviceEnv, nil)
+	rcDevice, _, err := rcdevice_recipe.CreateRCDeviceRecipe(&deviceEnv, nil)
 	rcDevice.Start()
 	defer rcDevice.Stop()
 	cc := rcDevice.GetClient()
