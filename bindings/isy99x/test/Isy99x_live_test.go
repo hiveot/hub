@@ -150,3 +150,24 @@ func TestEnable(t *testing.T) {
 	assert.NoError(t, err)
 
 }
+
+// TODO: Test adding/removing a node directly
+func TestAddRemove(t *testing.T) {
+	t.Logf("---%s---\n", t.Name())
+
+	startLive()
+
+	// appconfig, read from test/isy99.yaml, contains simulated gateway file
+	svc, err := internal.NewIsyGateway("test", appConfig)
+	require.NoError(t, err)
+	svc.Start()
+	defer svc.Stop()
+
+	time.Sleep(time.Millisecond * 100)
+
+	// err = svc.RemoveNode(testSwitchID)
+	// assert.NoError(t, err)
+
+	// svc.AddNode(testSwitchID)
+	// assert.NoError(t, err)
+}

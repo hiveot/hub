@@ -1,4 +1,4 @@
-package ipnet
+package ipnet_test
 
 import (
 	"os"
@@ -15,8 +15,6 @@ import (
 
 var tempFolder string
 var testEnv *testenv.TestEnv
-
-const agentUsesWSS = true
 
 // TestMain run test server and use the project test folder as the home folder.
 // All tests are run using the simulation file.
@@ -44,7 +42,7 @@ func TestStartStop(t *testing.T) {
 	cfg.PortScan = false
 	cfg.ScanAsRoot = false
 
-	svc := service.NewIpNetBinding("", cfg)
+	svc := service.NewIPNetBinding("", cfg)
 	defer svc.Stop()
 	// create and link the consumer
 	co1 := consumer.NewConsumer("TestStartStop", nil, svc)

@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/hiveot/hivekit/go/api"
 	"github.com/hiveot/hivekit/go/cells/thing"
 	"github.com/hiveot/hivekit/go/utils"
 	"github.com/hiveot/hub/bindings/ipnet/config"
@@ -66,7 +67,7 @@ func (svc *IPNetBinding) Stop() {
 }
 
 // NewIpNetBinding creates a new binding instance
-func NewIpNetBinding(thingID string, cfg *config.IPNetConfig) *IPNetBinding {
+func NewIPNetBinding(thingID string, cfg *config.IPNetConfig) *IPNetBinding {
 
 	if thingID == "" {
 		thingID = config.IPNetCellType
@@ -77,4 +78,16 @@ func NewIpNetBinding(thingID string, cfg *config.IPNetConfig) *IPNetBinding {
 		devicesMap:   make(map[string]*IPDeviceInfo),
 	}
 	return svc
+}
+
+// Create a weather service instance with the given environment and config
+func NewIPNetBindingFactory(f api.ICellFactory, def *api.CellDefinition) (api.IHiveCell, error) {
+	env := f.GetEnvironment()
+	var cfg *config.IPNetConfig
+	if def.Config != nil {
+		cfg = def.Config.(*config.IPNetConfig)
+	}
+
+	svc := NewIPNetBinding(env.ClientID, cfg)
+	return svc, nil
 }

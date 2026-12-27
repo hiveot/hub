@@ -90,8 +90,7 @@ func (isyAPI *IsyAPI) AddNode(nodeID string) (err error) {
 	xmlParams := fmt.Sprintf(`<nodeAddress>%s</nodeAddress>
       <nodeName>%s</nodeName>
       <nodeType>0</nodeType>
-      <flag>%d</flag>`,
-		nodeID, linkFlag)
+      <flag>%d</flag>`, nodeID, nodeID, linkFlag)
 
 	_, err = SendSOAPRequest("AddNode", xmlParams, isyAPI.address, isyAPI.login, isyAPI.password)
 	return err

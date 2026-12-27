@@ -29,8 +29,7 @@ The configuration also enables providing the name, make and model of known devic
 Non-local devices can be added to the configuration by their IP address. This will be scanned after the local subnet 
 is scanned.
 
-Port scan is optional and is disabled by default. This is slower but provides more information on the open ports of the
-device.
+Port scan is optional and is disabled by default. This is slower but provides more information on the open ports of the device.
 
 SNMP scan is optional and is disabled by default. Planned to configure this per device.
 

@@ -18,8 +18,8 @@ import (
 type WeatherLocation struct {
 	*thing.ExposedThing
 
-	// the configuration of this location
-	cfg *weather.LocationConfig
+	// reference to the the configuration of this location
+	cfg weather.LocationConfig
 
 	// The provider for this location's weather
 	provider weather.IWeatherProvider
@@ -41,9 +41,9 @@ func (loc *WeatherLocation) CreateTD() *wot.TD {
 
 	thingID := loc.GetID()
 	deviceType := vocab.DeviceSensorEnvironment
-	title := loc.cfg.Title
+	title := loc.cfg.Name
 	tdoc := wot.NewTD(thingID, title, deviceType)
-	tdoc.Description = "Current weather for " + loc.cfg.Title
+	tdoc.Description = "Current weather for " + loc.cfg.Name
 
 	// Attributes
 
@@ -119,8 +119,8 @@ func (loc *WeatherLocation) HandleRequest(
 			newIntervalSec := utils.DecodeAsInt(req.Input)
 			err = loc.SetPollInterval(newIntervalSec)
 		case vocab.PropLocationName:
-			loc.cfg.Title = utils.DecodeAsString(req.Input, 0)
-			newValue = loc.cfg.Title
+			loc.cfg.Name = utils.DecodeAsString(req.Input, 0)
+			newValue = loc.cfg.Name
 		default:
 			err = fmt.Errorf("HandleLocationRequest: '%s' is not a configuration", req.Name)
 		}
@@ -206,7 +206,7 @@ func (loc *WeatherLocation) PubAttr() {
 		weather.PropNamePollInterval: config.PollingInterval,
 		weather.PropNameLatitude:     config.Latitude,
 		weather.PropNameLongitude:    config.Longitude,
-		weather.PropNameLocationName: config.Title,
+		weather.PropNameLocationName: config.Name,
 	}
 	loc.PubProperties(propMap, true)
 }
@@ -243,9 +243,9 @@ func (svc *WeatherLocation) Start() {
 	svc.PubAttr()
 }
 
-// UpdateLocation updates a location.
+// UpdateLocation updates the location data used by the Thing.
 func (svc *WeatherLocation) UpdateLocation(
-	locConfig *weather.LocationConfig, provider weather.IWeatherProvider) error {
+	locConfig weather.LocationConfig, provider weather.IWeatherProvider) error {
 
 	if provider == nil {
 		return fmt.Errorf("Invalid provider")
@@ -257,20 +257,20 @@ func (svc *WeatherLocation) UpdateLocation(
 
 // Create a new instance of the weather location Thing
 //
-//	cfg is the location configuration
+//	cfg is a reference to the stored location configuration
 //	defaults are the default location values
 func NewWeatherLocation(
-	cfg *weather.LocationConfig,
-	provider weather.IWeatherProvider) *WeatherLocation {
+	cfg weather.LocationConfig, provider weather.IWeatherProvider) *WeatherLocation {
 
 	// set defaults
 	cfg.ProviderID = provider.GetID()
+	locID := fmt.Sprintf("%s:%s", cfg.ProviderID, cfg.Name)
 	if cfg.PollingInterval == 0 {
 		cfg.PollingInterval = provider.GetCapabilities().Defaults.PollInterval
 	}
 
 	locThing := &WeatherLocation{
-		ExposedThing: thing.NewExposedThing(cfg.ID, nil),
+		ExposedThing: thing.NewExposedThing(locID, nil),
 		cfg:          cfg,
 		provider:     provider,
 	}
