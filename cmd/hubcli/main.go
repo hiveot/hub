@@ -38,7 +38,7 @@ func main() {
 	var certsDir string
 	var tddURL string
 	var homeDir string
-	var logLevel string = "warn"
+	var logLevel string
 	var serverURL string
 	var timeout time.Duration = time.Second * 5
 
@@ -129,6 +129,7 @@ func main() {
 			env.SetRpcTimeout(timeout)
 			utils.SetLogging(env.LogLevel, "")
 			certsDir = env.CertsDir // some commands need a certs dir
+			env.Print(1)
 			// if verbose {
 			// utils.SetLogging("info", "")
 			// }

@@ -19,19 +19,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const location1ID = "Vancouver-1"
-const location2ID = "Amsterdam-1"
-
 // const location3ID = "Berlin-1"
 
-var locationMap = map[string]weather.LocationConfig{
-	location1ID: {
+var locationList = []weather.LocationConfig{
+	{
+		ID:             "vanc1",
 		Name:           "Vancouver",
+		Enabled:        true,
 		Latitude:       "49.286",
 		Longitude:      "-123.182",
 		PollingEnabled: true,
 	},
-	location2ID: {
+	{
+		// check that ID is taken from the name
 		Name:           "Amsterdam, NL",
 		Latitude:       "52.375009",
 		Longitude:      "4.895107",
@@ -54,7 +54,7 @@ func TestMain(m *testing.M) {
 	// setup a clean environment
 	tempFolder = path.Join(os.TempDir(), "test-openmeteo")
 	storePath = path.Join(tempFolder, "openmeteo-config")
-	_ = os.RemoveAll(storePath)
+	_ = os.RemoveAll(tempFolder)
 
 	utils.SetLogging("info", "")
 	//ts = testenv.StartTestServer(true)
@@ -87,7 +87,7 @@ func TestCreateLocationTD(t *testing.T) {
 
 	// the default config creates a TD with weather events
 	var weatherConfig = weather.NewWeatherConfig()
-	weatherConfig.Locations = locationMap
+	weatherConfig.Locations = locationList
 
 	testEnv := testenv.NewTestEnv(true)
 	storePath := testEnv.Env.GetStorageDir("weather")
@@ -96,9 +96,13 @@ func TestCreateLocationTD(t *testing.T) {
 	require.NoError(t, err)
 
 	// svc.Start()
-	locThing, err := svc.GetLocationThing(location1ID)
+	loc1Cfg := locationList[0]
+	// just for testing, mimick the way the service makes location thingIDs
+	locID := weatherConfig.DefaultProvider + ":" + loc1Cfg.ID
+	locThing, err := svc.GetLocationThing(locID)
 	require.NoError(t, err)
 	locTD := locThing.CreateTD()
+	assert.Equal(t, locID, locTD.ID)
 	assert.Greater(t, len(locTD.Events), 5, "Expected more weather events in TD")
 
 }
@@ -108,7 +112,7 @@ func TestHeartbeat(t *testing.T) {
 	var evCount atomic.Int32
 
 	var weatherConfig = weather.NewWeatherConfig()
-	weatherConfig.Locations = locationMap
+	weatherConfig.Locations = locationList
 
 	testEnv := testenv.NewTestEnv(true)
 	storePath := testEnv.Env.GetStorageDir("weather")
@@ -138,7 +142,7 @@ func TestUpdateLocation(t *testing.T) {
 
 	// 1. start the service
 	var weatherConfig = weather.NewWeatherConfig()
-	weatherConfig.Locations = locationMap
+	weatherConfig.Locations = locationList
 
 	svc, err := internal.NewWeatherService("", storePath, weatherConfig)
 	svc.Start()
@@ -175,16 +179,30 @@ func TestUpdateLocation(t *testing.T) {
 	assert.Equal(t, location3.Latitude, loc3b.Latitude)
 	assert.Equal(t, location3.Name, loc3b.Name)
 	assert.Equal(t, weatherConfig.DefaultProvider, loc3b.ProviderID)
+	loc3Thing, err := svc2.GetLocationThing(location3ID)
+	assert.NoError(t, err)
+	assert.NotEmpty(t, loc3Thing)
 
-	// 7. remove location 3
+	// 7. Update location 3
+	loc3b.Enabled = false
+	loc3cID, err := svc2.UpdateLocation(loc3b)
+	assert.NoError(t, err)
+	assert.Equal(t, location3ID, loc3cID)
+	loc3c, err := svc.GetLocation(loc3cID)
+	require.NoError(t, err)
+	assert.Equal(t, false, loc3c.Enabled)
+
+	// 8. remove location 3
 	co2 := consumer.NewConsumer("testRemoveLocationConsumer", nil, svc2)
 	co2.Start()
 	defer co2.Stop()
 	err = co2.InvokeAction(svc2.GetID(), weather.RemoveLocationAction, location3ID, nil)
 	require.NoError(t, err)
 
-	// 8. location 3 should be gone
+	// 9. location 3 should be gone
 	_, err = svc2.GetLocation(location3ID)
+	assert.Error(t, err)
+	_, err = svc2.GetLocationThing(location3ID)
 	assert.Error(t, err)
 
 }

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -45,13 +46,24 @@ type WeatherService struct {
 	storageDir string
 }
 
+// Return the location thingID
+func makeLocationThingID(locConfig *weather.LocationConfig, defaultProviderID string) string {
+	providerID := locConfig.ProviderID
+	if providerID == "" {
+		providerID = defaultProviderID
+	}
+	locID := fmt.Sprintf("%s:%s", providerID, locConfig.ID)
+	thingID := utils.CleanString(locID, true)
+	return thingID
+}
+
 // Create a weather location Thing instance with the given ID and configuration
-// and include it in the location thing map.
+// and include it in the location Thing map.
 // Call location.Start() to enable the location.
 func (svc *WeatherService) CreateLocationThing(
-	locID string, locConfig weather.LocationConfig) (*WeatherLocation, error) {
+	thingID string, locConfig weather.LocationConfig) (*WeatherLocation, error) {
 
-	slog.Info("CreateLocationThing", "locID", locID)
+	slog.Info("CreateLocationThing", "thingID", thingID)
 
 	if locConfig.ProviderID == "" {
 		locConfig.ProviderID = svc.cfg.DefaultProvider
@@ -60,11 +72,10 @@ func (svc *WeatherService) CreateLocationThing(
 	if !found {
 		return nil, fmt.Errorf("UpdateLocation: Provider '%s' not found", locConfig.ProviderID)
 	}
-	locThing := NewWeatherLocation(locConfig, provider)
+	locThing := NewWeatherLocation(thingID, locConfig, provider)
 
 	svc.mux.Lock()
-	svc.locations[locID] = locThing
-	svc.cfg.Locations[locID] = locConfig
+	svc.locations[thingID] = locThing
 	locThing.SetNotificationSink(svc)
 	svc.mux.Unlock()
 	return locThing, nil
@@ -82,24 +93,28 @@ func (svc *WeatherService) GetLocationThing(thingID string) (locThing weather.IW
 	return locThing, err
 }
 
+// Get the location configuration for a location Thing
 func (svc *WeatherService) GetLocation(thingID string) (cfg weather.LocationConfig, err error) {
 	svc.mux.RLock()
 	defer svc.mux.RUnlock()
-	locConfig, found := svc.cfg.Locations[thingID]
-	if !found {
-		err = fmt.Errorf("GetLocation: Location with ID '%s' not found", thingID)
+
+	// looking by iterating
+	for _, cfg := range svc.cfg.Locations {
+		locID := makeLocationThingID(&cfg, svc.cfg.DefaultProvider)
+		if locID == thingID {
+			return cfg, nil
+		}
 	}
-	return locConfig, err
+	err = fmt.Errorf("GetLocation: Location with ID '%s' not found", thingID)
+	return cfg, err
 }
 
 // Return a list of location configurations
 func (svc *WeatherService) GetLocations() []weather.LocationConfig {
 	svc.mux.RLock()
 	defer svc.mux.RUnlock()
-	cfgList := make([]weather.LocationConfig, 0, len(svc.cfg.Locations))
-	for _, locConfig := range svc.cfg.Locations {
-		cfgList = append(cfgList, locConfig)
-	}
+	// clone
+	cfgList := svc.cfg.Locations[:]
 	return cfgList
 }
 
@@ -191,8 +206,8 @@ func (svc *WeatherService) HeartBeat() {
 	}
 }
 
-// LoadConfig loads and merges the saved binding configuration with the current configuration.
-// The loaded configuration replaces existing configuration.
+// LoadConfig loads a previously saved configuration, and merges it with the
+// existing configuration.
 // This must only be used before starting the service.
 func (svc *WeatherService) LoadConfig() error {
 
@@ -204,16 +219,6 @@ func (svc *WeatherService) LoadConfig() error {
 	slog.Info("LoadConfig: Config loaded successfully", "configFile", configFile)
 	err = yaml.Unmarshal(configYaml, &svc.cfg)
 	return err
-}
-
-// Return the location thingID
-func (svc *WeatherService) MakeLocationID(locConfig *weather.LocationConfig) string {
-	providerID := locConfig.ProviderID
-	if providerID == "" {
-		providerID = svc.cfg.DefaultProvider
-	}
-	locID := fmt.Sprintf("%s:%s", providerID, locConfig.Name)
-	return locID
 }
 
 // Force a poll for current and forecast weather updates and publish events.
@@ -250,18 +255,27 @@ func (svc *WeatherService) PublishBindingProperties() error {
 // 	return svc.locationStore
 // }
 
-// RemoveLocation removes a location
+// RemoveLocation removes a location and save the new configuration.
+// If an active instance exists, stop it and remove it as well.
 func (svc *WeatherService) RemoveLocation(thingID string) (err error) {
 	slog.Info("RemoveLocation", "thingID", thingID)
 
 	svc.mux.Lock()
+
+	// first remove it from the configuration
+	for i, loc := range svc.cfg.Locations {
+		locID := makeLocationThingID(&loc, svc.cfg.DefaultProvider)
+		if locID == thingID {
+			svc.cfg.Locations = slices.Delete(svc.cfg.Locations, i, i+1)
+			break
+		}
+	}
+
+	// if it has an instance then stop and remove the instance
 	locThing, found := svc.locations[thingID]
-	if !found {
-		err = fmt.Errorf("RemoveLocation, location thing '%s' not found", thingID)
-	} else {
+	if found {
 		locThing.Stop()
 		delete(svc.locations, thingID)
-		delete(svc.cfg.Locations, thingID)
 	}
 	svc.mux.Unlock()
 	svc.SaveConfig()
@@ -316,44 +330,54 @@ func (svc *WeatherService) Stop() {
 // UpdateLocation updates and saves a location and publishes its TD.
 // If the location doesnt exist, it is created.
 // This returns the location ThingID.
-//
-// locConfig is the reference to the location to update. This is intentional.
 func (svc *WeatherService) UpdateLocation(locConfig weather.LocationConfig) (string, error) {
 
 	// make sure the location has a providerID
 	if locConfig.ProviderID == "" {
 		locConfig.ProviderID = svc.cfg.DefaultProvider
 	}
-	// location thingID is provider:name
-	locID := svc.MakeLocationID(&locConfig)
-	locThing, err := svc.GetLocationThing(locID)
+	if locConfig.ID == "" {
+		locConfig.ID = utils.CleanString(locConfig.Name, true)
+	}
 
-	slog.Info("UpdateLocation", "locID", locID)
-	if err != nil {
-		locThing, err = svc.CreateLocationThing(locID, locConfig)
-		if err == nil {
-			locThing.Start()
+	// determine its thingID
+	locThingID := makeLocationThingID(&locConfig, svc.cfg.DefaultProvider)
+	slog.Info("UpdateLocation", "locID", locThingID)
+
+	// if the location exists, update its Thing instance
+	locThing, err := svc.GetLocationThing(locThingID)
+	if err == nil {
+		// replace the existing configuration in both config and thing
+		locThing.UpdateLocation(locConfig, nil)
+		for i, oldConfig := range svc.cfg.Locations {
+			oldLocID := makeLocationThingID(&oldConfig, svc.cfg.DefaultProvider)
+			if locThingID == oldLocID {
+				svc.cfg.Locations[i] = locConfig
+				break
+			}
 		}
 	} else {
-		// update the existing configuration and thing
-		// note that the thing references the configuration. Updating the configuration
-		// in the thing updates it in the global config and vice versa.
-		svc.mux.Lock()
-		svc.cfg.Locations[locID] = locConfig
-		locThing.UpdateLocation(locConfig, nil)
-		svc.mux.Unlock()
+		// no instance found, create it
+		locThing, err = svc.CreateLocationThing(locThingID, locConfig)
+		if err == nil {
+			defer locThing.Start()
+			svc.locations[locThingID] = locThing
+			svc.cfg.Locations = append(svc.cfg.Locations, locConfig)
+		}
 	}
+
+	// persist the update
 	if err == nil {
 		err = svc.SaveConfig()
 	}
-	return locID, err
+	return locThingID, err
 }
 
 // NewWeatherService creates a new weather service binding
 //
 //	serviceID is the thingID of the weather service, "" for default
 //	storeDir storage directory to store weather locations
-//	cfg weather configuration
+//	cfg proposed weather configuration; Invalid locationIDs are replaced.
 func NewWeatherService(
 	serviceID string, storageDir string, cfg *weather.WeatherConfig) (
 	*WeatherService, error) {
@@ -361,33 +385,39 @@ func NewWeatherService(
 	if serviceID == "" {
 		serviceID = DefaultWeatherServiceID
 	}
-
+	// 1. initialize the providers
 	provList := make(map[string]weather.IWeatherProvider)
 
 	// instantiate the available providers; currently only one is available
 	provList[providers.OpenMeteoProviderID] = providers.NewOpenMeteoProvider()
 	cfg.DefaultProvider = providers.OpenMeteoProviderID
 
-	// load the configured locations
-	locThings := make(map[string]weather.IWeatherLocation)
+	// 2. santize the configuration
+	for i := range len(cfg.Locations) {
+		loc := &cfg.Locations[i]
+		if loc.ID == "" {
+			loc.ID = utils.CleanString(loc.Name, true)
+		}
+	}
 
-	// these are from hub configuration
+	// 3. creat the weather service
 	svc := &WeatherService{
 		ExposedThing: thing.NewExposedThing(serviceID, nil),
 		cfg:          cfg,
-		locations:    locThings,
+		locations:    make(map[string]weather.IWeatherLocation),
 		providers:    provList,
 		stopFn:       nil,
 		storageDir:   storageDir, // for saving locations
 	}
 
-	// load a config if available
+	// 4. load a config if available
 	_ = svc.LoadConfig()
 
+	// 5. Instantiate the location Things
 	locList := svc.GetLocations()
 	for _, locConfig := range locList {
-		locID := svc.MakeLocationID(&locConfig)
-		locThing, err := svc.CreateLocationThing(locID, locConfig)
+		locThingID := makeLocationThingID(&locConfig, svc.cfg.DefaultProvider)
+		locThing, err := svc.CreateLocationThing(locThingID, locConfig)
 		_ = locThing
 		if err != nil {
 			slog.Error("NewWeatherService: failed", "err", err.Error())

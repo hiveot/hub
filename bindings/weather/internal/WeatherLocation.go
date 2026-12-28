@@ -43,7 +43,10 @@ func (loc *WeatherLocation) CreateTD() *wot.TD {
 	deviceType := vocab.DeviceSensorEnvironment
 	title := loc.cfg.Name
 	tdoc := wot.NewTD(thingID, title, deviceType)
-	tdoc.Description = "Current weather for " + loc.cfg.Name
+	tdoc.Description = loc.cfg.Description
+	if tdoc.Description == "" {
+		tdoc.Description = "Current weather for " + loc.cfg.Name
+	}
 
 	// Attributes
 
@@ -260,17 +263,14 @@ func (svc *WeatherLocation) UpdateLocation(
 //	cfg is a reference to the stored location configuration
 //	defaults are the default location values
 func NewWeatherLocation(
-	cfg weather.LocationConfig, provider weather.IWeatherProvider) *WeatherLocation {
+	thingID string, cfg weather.LocationConfig, provider weather.IWeatherProvider) *WeatherLocation {
 
-	// set defaults
-	cfg.ProviderID = provider.GetID()
-	locID := fmt.Sprintf("%s:%s", cfg.ProviderID, cfg.Name)
-	if cfg.PollingInterval == 0 {
-		cfg.PollingInterval = provider.GetCapabilities().Defaults.PollInterval
-	}
-
+	// // set defaults
+	// if cfg.PollingInterval == 0 {
+	// 	cfg.PollingInterval = provider.GetCapabilities().Defaults.PollInterval
+	// }
 	locThing := &WeatherLocation{
-		ExposedThing: thing.NewExposedThing(locID, nil),
+		ExposedThing: thing.NewExposedThing(thingID, nil),
 		cfg:          cfg,
 		provider:     provider,
 	}

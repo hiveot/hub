@@ -34,25 +34,29 @@ providers:
 # weather locations
 #
 locations:
-  amsterdam-1:
+  - id: "amsterdam"
     name: "Amsterdam"
+    enabled: true
     #provider: "alt-provider"
     description: "Center of Amsterdam"
+    #city: amsterdam
     latitude: "52.375009"
     longitude: "4.895107"
     currentEnabled: true
     hourlyEnabled: false
-  berlin-1:
+  - id: "berlin"
     name: "Berlin"
+    enabled: true
     description: "Berlin Panoramastraße 1A"
+    #city: berlin
     latitude: "52.5213804295239"
     longitude: "13.410464247290507"
     currentEnabled: true
     hourlyEnabled: false
-  vancouver-1:
+  - id: "vancouver"
     name: "Vancouver"
+    enabled: true
     description: "Center of Vancouver"
-    #provider: "environment-canada"
     latitude: "49.286"
     longitude: "-123.182"
     currentEnabled: true

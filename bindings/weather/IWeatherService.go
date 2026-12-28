@@ -30,7 +30,7 @@ type WeatherConfig struct {
 	Providers map[string]*ProviderConfig `yaml:"providers"`
 
 	// Configured locations
-	Locations map[string]LocationConfig `yaml:"locations"`
+	Locations []LocationConfig `yaml:"locations"`
 
 	// Default provider ID for new locations
 	DefaultProvider string `yaml:"defaultProvider,omitempty"`
@@ -40,7 +40,7 @@ type WeatherConfig struct {
 func NewWeatherConfig() *WeatherConfig {
 	cfg := &WeatherConfig{
 		Providers:       make(map[string]*ProviderConfig),
-		Locations:       make(map[string]LocationConfig, 0),
+		Locations:       make([]LocationConfig, 0),
 		DefaultProvider: "",
 	}
 	return cfg

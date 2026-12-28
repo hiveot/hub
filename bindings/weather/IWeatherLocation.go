@@ -38,20 +38,28 @@ type LocationDefaults struct {
 // A location can be added through the binding config.
 // (future plan is to allow managing locations using actions)
 type LocationConfig struct {
-	// ThingID override for this location
-	// The default is the {weatherservice-ID}:{location name}
-	// ID string `yaml:"ID,omitempty"`
+	// Internal ID that identifies this location. Not the thingID.
+	//
+	// Used to a: link the config to the thingID as {providerID:ID},
+	// and to uniquely identify this location.
+	// Limited to alphanumeric and _ - : . tokens
+	// Required. If not provided the Name will be used in lowercase.
+	ID string `yaml:"id"`
+
+	// The location is enabled to publish weather information
+	Enabled bool `yaml:"enabled"`
 
 	// Location friendly name
 	Name string `yaml:"name,omitempty"`
 	// More details description of the location
 	Description string `yaml:"description,omitempty"`
-	// Location latitude in degrees
-	Latitude string `yaml:"latitude"`
-	// Location longitude in degrees
-	Longitude string `yaml:"longitude"`
 
-	// Title       string `yaml:"name"`
+	// Location City, or latitude/longitude
+	City string `yaml:"city,omitempty"`
+	// Location latitude in degrees
+	Latitude string `yaml:"latitude,omitempty"`
+	// Location longitude in degrees
+	Longitude string `yaml:"longitude,omitempty"`
 
 	// Enable/disable polling current weather for this location (and send events on changes)
 	// In most cases you'd want this enabled.
