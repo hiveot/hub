@@ -67,7 +67,7 @@
     "@types/md5": "^2.3.5",
     "@types/node": "^22.5.0",
     "@types/ws": "^8.18.0",
-    "@yao-pkg/pkg": "^6.3.2",
+    "@yao-pkg/pkg": "^6.27.0",
     "esbuild": "^0.28.1",
     "postject": "^1.0.0-alpha.6",
     "ts-node": "^10.9.2",
