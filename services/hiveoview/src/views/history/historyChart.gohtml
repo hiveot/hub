@@ -1,6 +1,6 @@
 {{/*Display a timeline of event values from the history */}}
 
-{{- /*gotype:github.com/hiveot/hub/services/hiveoview/src/views/history.HistoryTemplateData*/ -}}
+{{- /* gotype: github.com/hiveot/hub/services/hiveoview/src/views/history.HistoryTemplateData */ -}}
 <h-timechart id="historyChart" no-legend
              style="flex-grow:1; height:inherit"
     timestamp="{{.EndTimeStr}}"
@@ -17,7 +17,7 @@
 	{{/* inject the json encoded array with data to show as {x:time,y:value} here */}}
 	<data key="{{.Name}}"
  			 title="{{.Title}}"
-		    unit="{{.InteractionOutput.UnitSymbol}}"
+		    unit="{{.Latest.Schema.Unit}}"
 	      stepped="{{.Stepped}}">
 			{{ .AsJSON }}
 	</data>

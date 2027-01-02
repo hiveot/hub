@@ -4,8 +4,8 @@
 
 <!--After an initial load without data, auto-reload fragment when viewed. -->
 
-{{- /*gotype:github.com/hiveot/hub/services/hiveoview/src/views/history.HistoryTemplateData*/ -}}
-{{if not .ThingID}}
+{{- /* gotype: github.com/hiveot/hub/services/hiveoview/src/views/history.HistoryTemplateData */ -}}
+{{if not .TD}}
 	<div
 					hx-trigger="intersect once"
 					hx-swap="outerHTML"
@@ -23,13 +23,13 @@
 			<label for="histDeviceName">History of:</label>
 			<div id="histDeviceName" class="h-row" style="width:auto">
 					<span readonly
-					      title="thing-ID: {{.ThingID}}/{{.Name}}"
+					      title="thing-ID: {{.TD.ID}}/{{.Name}}"
 					      class="h-box"
 					      style="margin: 0; text-overflow: ellipsis; background:none;width:fit-content"
 					>{{.Title}}</span>
 
-				<a href="/thing/{{.ThingID}}/details"
-				   hx-get="/thing/{{.ThingID}}/details"
+				<a href="/thing/{{.TD.ID}}/details"
+				   hx-get="/thing/{{.TD.ID}}/details"
 				   hx-target="#detailsPage"
 				   hx-swap="innerHTML"
 				   hx-on::after-request="window.navigateTo(event,this.href)"

@@ -1,6 +1,6 @@
 <!--Thing actions list-->
 <!--@param '.' object of type thing.ThingDetailsTemplateData -->
-{{- /*gotype:github.com/hiveot/hub/services/hiveoview/src/views/thingdetails.ThingDetailsTemplateData*/ -}}
+{{- /* gotype: github.com/hiveot/hub/services/hiveoview/src/views/thingdetails.ThingDetailsTemplateData */ -}}
 
 <h-grid-table id="action-list-id" striped border>
 	<li class="title-row">
@@ -12,10 +12,11 @@
 		<div show="lg">By</div>
 	</li>
 
+	<!-- iterate each action name and get the action value, if any -->
     {{range $name := .ActionNames }}
-        {{$aff := $.CT.TD.GetAction $name}}
-        {{$actionStatus := $.CT.QueryAction $name}}
-        {{$actionOutput := $.CT.GetActionOutput $name}}
+        {{$aff := $.TD.GetAction $name}}
+        {{$actionStatus := $.QueryAction $name}}
+        {{$actionOutput := $.GetActionOutput $name}}
 		<li>
 
             {{/* Action Name with link to action dialog */}}
@@ -35,7 +36,7 @@
             {{/*FIXME: refresh this with action response*/}}
 			<div>
               {{if and $actionOutput $actionOutput.Schema}}
-                  {{template "RenderOutputValue.gohtml" $actionOutput }}
+ 				{{template "RenderOutputValue.gohtml" $actionOutput }} 
               {{end}}
 			</div>
 
@@ -43,7 +44,7 @@
 			<div>{{$aff.Description}}</div>
 
             {{/*4: Progress*/}}
-			<div>{{$actionStatus.State}}</div>
+			<div>{{$actionStatus.Status}}</div>
 
             {{/*5: Timestamp*/}}
 			<div>{{datetime $actionStatus.TimeRequested "S"}}</div>
@@ -52,7 +53,7 @@
 			<div>{{$actionStatus.SenderID}}</div>
 		</li>
     {{end}}
-    {{if not .CT.TD.Actions}}
+    {{if not .TD.Actions}}
 			<li>
 				<div style="grid-column: 1/5 ">
 					<i>No actions defined...</i>

@@ -7,7 +7,6 @@ import (
 	"crypto/x509"
 	"log/slog"
 	"path"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hiveot/hivekit/go/api"
@@ -93,9 +92,7 @@ func (svc *HiveoviewService) GetSM() *session.WebSessionManager {
 	return svc.sm
 }
 
-// Start publishes the service's TD.
-//
-//	ag is the service agent connection to the hub for publishing notifications
+// Start publishes the service TD.
 func (svc *HiveoviewService) Start() {
 	slog.Info("Starting HiveoviewService", "clientID", svc.GetID())
 
@@ -211,14 +208,12 @@ func (svc *HiveoviewService) Stop() {
 //	rootPath containing the templates in the given folder or "" to use the embedded templates
 //	serverCert server TLS certificate
 //	caCert server CA certificate
-//	timeout of client hub connections
 //	storeDir path to directory holding client session and dashboard data
 func NewHiveovService(
 	env *api.AppEnvironment,
 	serverPort int, debug bool,
 	rootPath string,
 	serverCert *tls.Certificate, rootCAs *x509.CertPool,
-	timeout time.Duration,
 	storeDir string,
 ) (*HiveoviewService, error) {
 

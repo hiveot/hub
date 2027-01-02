@@ -1,5 +1,5 @@
-<!-- a row in the event list grid-table-->
-{{- /*gotype:github.com/hiveot/hub/services/hiveoview/src/views/history.HistoryTemplateData*/ -}}
+<!-- a row in the event list grid-table. This includes a graph with historical values -->
+{{- /* gotype: github.com/hiveot/hub/services/hiveoview/src/views/history.HistoryTemplateData */ -}}
 
 {{- /*TODO: auto reload row on event changes*/ -}}
 <li>
@@ -13,19 +13,19 @@
 
 	{{/*value*/}}
 	<div>
-      {{/* Show the value itself. Render booleans as switches*/}}
-      {{template "RenderOutputValue.gohtml" . }}
+      {{/* Show the latest value. Render booleans as switches*/}}
+      {{template "RenderOutputValue.gohtml" .Latest }}
 	</div>
 
 	{{/*Description*/}}
-	<div>{{.InteractionOutput.Schema.Description}}</div>
+	<div>{{.Latest.Schema.Description}}</div>
 
   	{{/*Timestamp  (iout Timestamp is a ISO string*/}}
 	<div sse-swap="{{.ID}}/updated"
 	     hx-target="this"
 	     hx-swap="innerHTML"
 		 style="white-space:nowrap"
-		>{{datetime .Timestamp "S" }}
+		>{{datetime .Latest.Timestamp "S" }}
 	</div>
 
   {{/*history chart */}}

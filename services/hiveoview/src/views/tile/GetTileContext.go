@@ -13,9 +13,9 @@ type ClientTileContext struct {
 	clientID    string
 	clientModel *session.SessionData
 	dashboardID string
-	dashboard   session.DashboardModel
+	dashboard   *session.DashboardModel
 	tileID      string
-	tile        session.DashboardTile
+	tile        *session.DashboardTile
 }
 
 // URL parameters used
@@ -31,10 +31,10 @@ const URLParamTileID = "tileID"
 //   - if no tileID is given and mustExist is true then this fails
 //   - if no tile was found and mustExist is false then a new one is created
 func GetTileContext(r *http.Request, mustExist bool) (
-	*session.WebClientSession, ClientTileContext, error) {
+	*session.WebClientSession, *ClientTileContext, error) {
 
 	var found bool
-	ctc := ClientTileContext{}
+	ctc := &ClientTileContext{}
 	_, sess, err := session.GetSessionFromContext(r)
 	if err != nil {
 		return sess, ctc, err
@@ -66,7 +66,7 @@ func GetTileContext(r *http.Request, mustExist bool) (
 //	 tilePath must include the {dashboardID} and {tileID} strings
 //		dashboardID to substitute
 //		tileID to substitute
-func getTilePath(tilePath string, ctc ClientTileContext) string {
+func getTilePath(tilePath string, ctc *ClientTileContext) string {
 	pathArgs := map[string]string{"dashboardID": ctc.dashboardID, "tileID": ctc.tileID}
 	return utils.Substitute(tilePath, pathArgs)
 }

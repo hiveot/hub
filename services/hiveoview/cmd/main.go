@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"os"
 	"path"
-	"time"
 
 	"github.com/hiveot/hivekit/go/api"
 	rcdevice_recipe "github.com/hiveot/hivekit/go/factory/recipes/rcdevice"
+	"github.com/hiveot/hivekit/go/utils"
 	"github.com/hiveot/hub/services/hiveoview/config"
 	"github.com/hiveot/hub/services/hiveoview/src/service"
 )
@@ -44,6 +44,7 @@ func main() {
 	flag.IntVar(&serverPort, "defaultServerPort", serverPort, "Webserver listening defaultServerPort")
 	flag.BoolVar(&extfs, "extfs", extfs, "Use external gohtml filesystem")
 	env := api.NewAppEnvironment("", true)
+	utils.SetLogging(env.LogLevel, "")
 
 	// this config will be replaced with hiveoview Thing config
 	cfg := config.NewHiveoviewConfig(serverPort)
@@ -79,20 +80,13 @@ func main() {
 		cwd, _ := os.Getwd()
 		rootPath = path.Join(cwd, TemplateRootPath)
 	}
-	// FIXME: currently timeout is set to 20 sec to allow slow requests to complete.
-	// However these requests should handle multiple async updates instead.
-	// for example zwavejs refresh device info can take up to 20sec
-	if err != nil {
-		slog.Error("Unable to load server certificate: " + err.Error())
-		return
-	}
 
 	// The client's URL is used to connect by all sessions.
 	hubURL := r.GetClient().GetConnectURL()
 	env.ServerURL = hubURL
 	svc, err := service.NewHiveovService(env,
 		cfg.ServerPort, false, rootPath, serverCert, env.GetRootCAs(),
-		time.Second*20, storageDir)
+		storageDir)
 	r.SetRequestSink(svc)
 	svc.SetNotificationSink(r)
 

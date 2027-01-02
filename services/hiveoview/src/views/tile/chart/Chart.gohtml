@@ -10,14 +10,14 @@
     {{/* Each source is a line*/}}
     {{range .Tile.Sources}}
 
-	    {{- /*gotype:github.com/hiveot/hub/services/hiveoview/src/views/history.HistoryTemplateData*/ -}}
+	    {{- /* gotype: github.com/hiveot/hub/services/hiveoview/src/views/history.HistoryTemplateData */ -}}
 	    {{$hist := $.GetHistory .AffordanceType .ThingID .Name}}
 
 	    {{if $hist}}
 		    {{/* inject the json encoded array with data to show as {x:time,y:value} here */}}
 			  {{/* The chart type can be overridden per data set*/}}
 				<data title="{{.Title}}"
-				      unit="{{$hist.UnitSymbol}}"
+				      unit="{{$hist.Schema.Unit}}"
 				      key="{{.Title}}"
 				      chart-type="{{$.Tile.TileType}}"
 				      stepped="{{$hist.Stepped}}"

@@ -130,7 +130,7 @@ type DashboardModel struct {
 	Grid GridOptions `json:"grid"`
 
 	// Tiles in this dashboard
-	Tiles map[string]DashboardTile `json:"tiles"`
+	Tiles map[string]*DashboardTile `json:"tiles"`
 
 	// Serialized layout from gridstack.js per size
 	// eg  "sm": []{"id":,"x":,"y":,"w":,"h":}
@@ -139,7 +139,7 @@ type DashboardModel struct {
 
 // GetTile returns the dashboard tile with the given ID
 // This returns a new tile if id is empty or doesn't exist
-func (d *DashboardModel) GetTile(tileID string) (t DashboardTile, found bool) {
+func (d *DashboardModel) GetTile(tileID string) (t *DashboardTile, found bool) {
 	if tileID == "" {
 		tileID = shortid.MustGenerate()
 	}
@@ -159,11 +159,11 @@ func (d *DashboardModel) GetTile(tileID string) (t DashboardTile, found bool) {
 //	title is the title of the Tile
 //	tileType is the type of Tile
 func (d *DashboardModel) NewTile(
-	id string, title string, tileType string) DashboardTile {
+	id string, title string, tileType string) *DashboardTile {
 	if id == "" {
 		id = shortid.MustGenerate()
 	}
-	tile := DashboardTile{
+	tile := &DashboardTile{
 		ID:       id,
 		Title:    title,
 		TileType: tileType,
@@ -172,19 +172,21 @@ func (d *DashboardModel) NewTile(
 	return tile
 }
 
-func (d *DashboardModel) UpdateTile(t DashboardTile) {
+func (d *DashboardModel) UpdateTile(t *DashboardTile) {
 	d.Tiles[t.ID] = t
 }
 
 // NewDashboard create a new dashboard instance with a single default tile.
 // Call UpdateDashboard to add it to the model.
-func NewDashboard(
-	ID string, title string) (d DashboardModel) {
+func NewDashboard(ID string, title string) (d *DashboardModel) {
 
-	d.ID = ID
-	d.Title = title
-	d.GridLayouts = make(map[string]string)
-	d.Tiles = make(map[string]DashboardTile)
+	d = &DashboardModel{
+		ID:          ID,
+		Title:       title,
+		GridLayouts: make(map[string]string),
+		Tiles:       make(map[string]*DashboardTile),
+	}
+
 	// add a default tile to show. This tile has the dashboard ID
 	newTile := d.NewTile(ID+"-tile", "Edit Me", TileTypeCard)
 	d.UpdateTile(newTile)

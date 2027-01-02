@@ -1,5 +1,5 @@
-{{/*Edit Thing Configuration Modal*/}}
-{{- /*gotype:github.com/hiveot/hub/services/hiveoview/src/views/thing.RenderEditPropertyTemplateData*/ -}}
+{{/* Edit Thing Configuration Modal */}}
+{{- /* gotype: github.com/hiveot/hub/services/hiveoview/src/views/thing.RenderEditPropertyTemplateData */ -}}
 
 
 <h-modal show showClose shadow>
@@ -16,11 +16,11 @@
                      border:1px solid var(--pico-form-element-border-color);
                      padding: var(--pico-form-element-spacing-vertical) var(--pico-form-element-spacing-horizontal);
                      margin-bottom: var(--pico-spacing);"
-				><i>{{or .DataSchema.Description .DataSchema.Title}}</i>
+				><i>{{or .Input.Schema.Description .Input.Title}}</i>
 			</div>
 
-			<label>{{.DataSchema.Title}}</label>
-      {{template "RenderInputValue.gohtml" .PropertyInput}}
+			<label>{{.Input.Title}}</label>
+      {{template "RenderInputValue.gohtml" .Input}}
 
 		</form>
 

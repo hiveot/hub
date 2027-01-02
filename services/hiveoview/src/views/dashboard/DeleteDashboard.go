@@ -2,17 +2,18 @@ package dashboard
 
 import (
 	"fmt"
+	"log/slog"
+	"net/http"
+
 	"github.com/hiveot/hub/services/hiveoview/src"
 	"github.com/hiveot/hub/services/hiveoview/src/session"
 	"github.com/hiveot/hub/services/hiveoview/src/views/app"
-	"log/slog"
-	"net/http"
 )
 
 const RenderDeleteDashboardTemplate = "DeleteDashboard.gohtml"
 
 type DeleteDashboardTemplateData struct {
-	Dashboard                 session.DashboardModel
+	Dashboard                 *session.DashboardModel
 	SubmitDeleteDashboardPath string
 }
 
@@ -27,7 +28,7 @@ func RenderDeleteDashboard(w http.ResponseWriter, r *http.Request) {
 
 	// setup the rendering data
 	dashboard, _ := cdc.SelectedDashboard()
-	data := DeleteDashboardTemplateData{
+	data := &DeleteDashboardTemplateData{
 		Dashboard:                 dashboard,
 		SubmitDeleteDashboardPath: getDashboardPath(src.PostDashboardDeletePath, cdc),
 	}

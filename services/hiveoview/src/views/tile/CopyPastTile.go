@@ -38,12 +38,12 @@ func PasteTile(w http.ResponseWriter, r *http.Request) {
 		sess.WriteError(w, err, http.StatusBadRequest)
 		return
 	}
-	newTile := session.DashboardTile{}
+	newTile := &session.DashboardTile{}
 
 	// assign a 'new tile' ID
 	err = r.ParseForm()
 	tileJSON := r.Form.Get("tile")
-	err = jsoniter.UnmarshalFromString(tileJSON, &newTile)
+	err = jsoniter.UnmarshalFromString(tileJSON, newTile)
 
 	if err != nil {
 		sess.SendNotify(session.NotifyWarning, "", "Clipboard does not hold tile data")

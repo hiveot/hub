@@ -7,7 +7,7 @@
 
  -->
 
-{{- /*gotype:github.com/hiveot/hivekit/cells/consumer.InteractionOutput*/ -}}
+{{- /* gotype: github.com/hiveot/hivekit/go/cells/consumer.InteractionOutput */ -}}
 
 {{/*	=== Integer, Number, Enum as Text Value ===*/}}
 {{/* Wrap the value in a link to the history page*/}}
@@ -25,7 +25,7 @@
         {{/*	=== Boolean Value === switch or status indicator */}}
         {{if .Schema.ReadOnly }}
 	        <iconify-icon icon="mdi:alert-circle" inline
-		          {{if .Value.Boolean}} class="alert-icon" {{else}} class="no-alert-icon" {{end}}
+		          {{if .ToBool}} class="alert-icon" {{else}} class="no-alert-icon" {{end}}
             {{if eq .AffordanceType "action"}}
     			sse-swap="property/{{.ThingID}}/{{.Name}}"
             {{else}}
@@ -48,7 +48,7 @@
                 {{end}}
                 hx-swap="none"
                 hx-on::sse-before-message="this.checked=isChecked(event)"
-                {{if .Value.Boolean}}checked{{end}}
+                {{if .ToBool}}checked{{end}}
 			/>
         {{end}}
     {{else}}
@@ -63,9 +63,9 @@
                 {{end}}
 				      hx-target="this"
 				>
-				{{.Value.Text}}
+				{{.ToString}}
 			</span>
-			&nbsp;{{.UnitSymbol}}
+			&nbsp;{{.Schema.Unit}}
     {{end}}
 </a>
 

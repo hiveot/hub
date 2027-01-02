@@ -223,35 +223,6 @@ func (sm *WebSessionManager) HandleConnectWithPassword(
 	_ = cs
 	return newToken, err
 
-	// clone the hub environment settings for the new client connection
-	// env := sm.env // (env is a struct, not a pointer)
-	// env.ClientID = loginID
-	// env.SetAuthToken(newToken)
-	// // One recipe per client session. Clearly not for large numbers.
-	// recipe, err := NewSessionRecipe(&env)
-
-	// // FIXME: use the session's directory cache to get the form
-	// // cc, err := clients.ConnectWithToken(loginID, newToken, sm.caCert, sm.hubURL, sm.timeout)
-	// // cc, err := clients.NewTransportClientFromURL("", sm.hubURL, sm.rootCAs)
-	// cc.SetTimeout(sm.timeout)
-	// cc.SetAuthToken(loginID, newToken, td.SecSchemeBearer)
-	// err = cc.Connect()
-	// if err == nil {
-	// 	if cid != "" {
-	// 		_, err = sm._addSession(r, cid, cc)
-	// 		_ = err
-	// 	} else {
-	// 		cc.Close()
-	// 	}
-	// 	// Update the session cookie with the new auth token (default 14 days)
-	// 	maxAge := time.Hour * 24 * 14
-	// 	err = SetSessionCookie(w, loginID, newToken, maxAge, sm.signingKey)
-
-	// 	// this will prevent a redirect from working
-	// 	//newTokenJSON, _ := jsoniter.Marshal(newToken)
-	// 	//w.Write(newTokenJSON)
-	// }
-	// return newToken, err
 }
 
 // ConnectWithToken logs-in to the hub using the given valid auth token.
@@ -268,7 +239,7 @@ func (sm *WebSessionManager) HandleConnectWithPassword(
 // Note that at this time there is not yet an SSE connection. Notifications
 // for the web browser will be discarded until a SSE connection is established.
 func (sm *WebSessionManager) ConnectWithToken(
-	w http.ResponseWriter, r *http.Request, loginID string, cid string, authToken string) (
+	w http.ResponseWriter, r *http.Request, loginID, authToken, cid string) (
 	cs *WebClientSession, err error) {
 
 	slog.Info("ConnectWithToken",

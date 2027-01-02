@@ -24,10 +24,11 @@ type RenderSelectSourcesTemplateData struct {
 }
 
 // GetActionValue returns the action value of a source
-func (templateData RenderSelectSourcesTemplateData) GetActionValue(
+func (templateData *RenderSelectSourcesTemplateData) GetActionValue(
 	thingID, name string) *consumer.InteractionOutput {
 
-	return templateData.GetValue(thingID, msg.AffordanceTypeAction, name)
+	iout := templateData.GetValue(thingID, msg.AffordanceTypeAction, name)
+	return iout
 }
 
 // TODO: use interactionoutput from consumed thing?
@@ -38,33 +39,34 @@ func (templateData RenderSelectSourcesTemplateData) GetActionValue(
 //  alternatively, show only the schema and get the value on demand?
 
 // GetEventValue returns the property value of a tile source
-func (templateData RenderSelectSourcesTemplateData) GetEventValue(
+func (templateData *RenderSelectSourcesTemplateData) GetEventValue(
 	thingID, name string) *consumer.InteractionOutput {
 
 	return templateData.GetValue(thingID, msg.AffordanceTypeEvent, name)
 }
 
 // GetPropertyValue returns the property value of a tile source
-func (templateData RenderSelectSourcesTemplateData) GetPropertyValue(
+func (templateData *RenderSelectSourcesTemplateData) GetPropertyValue(
 	thingID, name string) *consumer.InteractionOutput {
 
 	return templateData.GetValue(thingID, msg.AffordanceTypeProperty, name)
 }
 
 // GetValue returns the value of a tile source
-func (templateData RenderSelectSourcesTemplateData) GetValue(
-	thingID string, affType msg.AffordanceType, name string) *consumer.InteractionOutput {
+func (templateData *RenderSelectSourcesTemplateData) GetValue(
+	thingID string, affType msg.AffordanceType, name string) (iout *consumer.InteractionOutput) {
 
 	ct, err := templateData.sess.GetConsumedThing(thingID)
 	if err != nil {
-		// should never happen, but just in case
-		return consumer.NoValue()
+		// unknown ID. should never happen, but just in case
+		iout = consumer.NoValue()
+		iout.Raw = "unknown thingID: " + thingID
 	}
-	iout := ct.GetIOutput(affType, name)
+	iout = ct.GetIOutput(affType, name)
 	return iout
 }
 
-func (templateData RenderSelectSourcesTemplateData) GetUpdated(
+func (templateData *RenderSelectSourcesTemplateData) GetUpdated(
 	affType msg.AffordanceType, thingID, name string) string {
 
 	ct, err := templateData.sess.GetConsumedThing(thingID)
@@ -99,7 +101,7 @@ func RenderSelectSources(w http.ResponseWriter, r *http.Request) {
 	// }
 	// this gets all values of all things. Maybe more efficient
 	// to establish a shared cache?
-	data := RenderSelectSourcesTemplateData{
+	data := &RenderSelectSourcesTemplateData{
 		sess: sess,
 	}
 	data.AgentThings = directory.GroupByAgent(tds)

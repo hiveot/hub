@@ -1,14 +1,14 @@
 {{/*Display a table of event values from the history */}}
 
-{{- /*gotype:github.com/hiveot/hub/services/hiveoview/src/views/history.HistoryTemplateData*/ -}}
+{{- /* gotype: github.com/hiveot/hub/services/hiveoview/src/views/history.HistoryTemplateData */ -}}
 <h-grid-table id="history-table-id" striped border>
 
 		{{/* Table Header*/}}
 		<li id="hist-table-title"
 {{/*		    FIXME: this is also triggered for properties*/}}
         {{if eq .CompareToday 0}}
-	        hx-trigger="sse:{{.AffordanceType}}/{{.ThingID}}/{{.Name}}"
-     	    hx-get="{{.RenderHistoryLatestRow}}?unit={{.UnitSymbol}}"
+	        hx-trigger="sse:{{.AffordanceType}}/{{.TD.ID}}/{{.Name}}"
+     	    hx-get="{{.RenderHistoryLatestRow}}?unit={{.Latest.Schema.Unit}}"
 			    hx-target="this"
 			    hx-swap="afterend"
         {{end}}

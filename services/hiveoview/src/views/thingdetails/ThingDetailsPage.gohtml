@@ -1,6 +1,7 @@
 {{/*Display the details of a thing with title, description, timestamp, attributes, events and actions */}}
 
-{{- /*gotype:github.com/hiveot/hub/services/hiveoview/src/views/thingdetails.ThingDetailsTemplateData*/ -}}
+{{- /* gotype: github.com/hiveot/hub/services/hiveoview/src/views/thingdetails.ThingDetailsTemplateData */ -}}
+
 
 <!--After an initial load without data, auto-reload fragment when viewed. -->
 {{if not .ThingID}}
@@ -24,7 +25,7 @@
 	<!--===Thing Summary header===-->
 
 		<summary id="detailsSummary" class="outline h-row" >
-				<h3 style="display:contents" >{{.CT.Title}}</h3>
+				<h3 style="display:contents" >{{.TD.Title}}</h3>
 				<div class="h-grow"></div>
 			<!--=== button to open the raw TD in a new tab ===-->
 			<button title="view raw TD document"  class="h-icon-button outline h-row">
@@ -38,12 +39,12 @@
 				<label for="manufacturer">Device Description:</label>
 				<input id="manufacturer" type="text" readonly
 				       style="margin: 0; text-overflow: ellipsis;"
-				       value="{{.MakeModel}} {{.CT.Description}}"/>
+				       value="{{.MakeModel}} {{.TD.Description}}"/>
 
 				<label for="updated">Updated:</label>
 				<input id="updated" type="text" readonly
 				       style="margin: 0; text-overflow: ellipsis;"
-               value="{{datetime .CT.TD.Modified "V"}}"/>
+               value="{{datetime .TD.Modified "V"}}"/>
 
 				<label for="thingID">Thing ID:</label>
 				<div style="display:flex">
@@ -92,7 +93,7 @@
 				<details id="detailsEvents" >
 						<summary class="outline">
 								<span style="font-size: medium"><strong>Events</strong></span>
-								<span> ({{len .CT.TD.Events}})</span>
+								<span> ({{len .TD.Events}})</span>
 						</summary>
 		        {{template "eventList.gohtml" .}}
 				</details>
@@ -103,9 +104,9 @@
 				<details id="detailsActions">
 						<summary class="outline">
 								<span style="font-size: medium"><strong>Actions</strong></span>
-								<span> ({{len .CT.TD.Actions}})</span>
+								<span> ({{len .TD.Actions}})</span>
 						</summary>
-						{{template "actionList.gohtml" .}}
+					{{template "actionList.gohtml" .}} 
 				</details>
 		</h-details-group>
 </article>

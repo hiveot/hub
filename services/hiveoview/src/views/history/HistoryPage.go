@@ -71,7 +71,6 @@ func RenderHistoryPage(w http.ResponseWriter, r *http.Request) {
 	// iout := vCache.ReadValue(thingID, msg.AffordanceType(affType), name)
 
 	// FIXME: readHistory returns notification messages.
-	// Should it return ThingValues instead?
 	values, itemsRemaining, err := hist.ReadHistory(
 		thingID, name, timestamp, duration, 500)
 	_ = itemsRemaining

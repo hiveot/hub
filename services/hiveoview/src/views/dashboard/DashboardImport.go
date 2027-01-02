@@ -42,7 +42,7 @@ func RenderDashboardImport(w http.ResponseWriter, r *http.Request) {
 	}
 	// full render or fragment render
 
-	data := DashboardImportTemplateData{
+	data := &DashboardImportTemplateData{
 		SubmitDashboardImportPath: getDashboardPath(src.PostDashboardImportPath, cdc),
 		NewDashboardFieldName:     NewDashboardFieldName,
 	}

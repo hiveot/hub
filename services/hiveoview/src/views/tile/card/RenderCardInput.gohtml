@@ -3,13 +3,13 @@
 	Intended for interaction such as a checkbox or switch
  -->
 
-{{- /*gotype:github.com/hiveot/hivekit/cells/consumer.InteractionOutput*/ -}}
+{{- /*gotype: github.com/hiveot/hivekit/go/cells/consumer.InteractionOutput */ -}}
 
 {{if eq .Schema.Type "boolean"}}
     {{/*	=== Boolean Switch Input ===*/}}
     {{/*    <h-switch name="value" off="Off" on="On" value="{{$iv}}"></h-switch>*/}}
 
-{{/*	    FIXME: somehow grid-stack catches this click and update the dashboard layout. Event when event propagation is stopped.*/}}
+{{/*	    FIXME: somehow grid-stack catches this click and update the dashboard layout. Event when event propagation is stopped*/}}
 {{/*	    Note: this assumes that a property exists for all inputs, including actions*/}}
 		<input type="checkbox" role="switch" name="{{.Name}}"
 		       title="toggle"
@@ -20,7 +20,7 @@
 		      hx-swap="none"
 
 		    {{/* Update on change event*/}}
-		    {{if .Value.Boolean}}checked{{end}}
+		    {{if .ToBool}}checked{{end}}
 
 			{{/* Submit when value is manually changed*/}}
 		/>
@@ -28,6 +28,6 @@
 {{else}}
 	  <input id="input-{{.Name}}" name="{{.Name}}"
 	         autofocus autocomplete="off"
-	         placeholder="{{.Value.Text}}" value="{{.Value.Text}}"/>
-	  <small style="font-size:small" >Current value: {{.Value.Text}}</small>
+	         placeholder="{{.ToString}}" value="{{.ToString}}"/>
+	  <small style="font-size:small" >Current value: {{.ToString}}</small>
 {{end}}

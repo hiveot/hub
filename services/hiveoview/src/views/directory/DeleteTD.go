@@ -40,7 +40,7 @@ func RenderConfirmDeleteTD(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tdParams := map[string]string{"thingID": thingID}
-	data := ConfirmDeleteTDTemplateData{
+	data := &ConfirmDeleteTDTemplateData{
 		ThingID:            thingID,
 		TD:                 tdoc,
 		SubmitDeleteTDPath: utils.Substitute(src.DeleteThingPath, tdParams),

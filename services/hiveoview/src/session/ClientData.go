@@ -41,7 +41,7 @@ func (model *SessionData) DeleteDashboard(id string) {
 }
 
 // GetDashboard returns a dashboard with the given ID
-func (model *SessionData) GetDashboard(id string) (d DashboardModel, found bool) {
+func (model *SessionData) GetDashboard(id string) (d *DashboardModel, found bool) {
 	model.mux.RLock()
 	defer model.mux.RUnlock()
 	for _, dashboard := range model.Dashboards {
@@ -52,10 +52,10 @@ func (model *SessionData) GetDashboard(id string) (d DashboardModel, found bool)
 			}
 			// in case dashboards have been newly created
 			if dashboard.Tiles == nil {
-				dashboard.Tiles = make(map[string]DashboardTile)
+				dashboard.Tiles = make(map[string]*DashboardTile)
 			}
 			// return a copy
-			return *dashboard, true
+			return dashboard, true
 		}
 	}
 	return d, false
@@ -63,14 +63,14 @@ func (model *SessionData) GetDashboard(id string) (d DashboardModel, found bool)
 
 // GetFirstDashboard returns the first dashboard in the map
 // This returns a new empty dashboard if there are no dashboards
-func (model *SessionData) GetFirstDashboard() (d DashboardModel) {
+func (model *SessionData) GetFirstDashboard() (d *DashboardModel) {
 	model.mux.RLock()
 	defer model.mux.RUnlock()
 	if len(model.Dashboards) == 0 {
 		d = NewDashboard("default", "New Dashboard")
 	}
 	for _, first := range model.Dashboards {
-		d = *first
+		d = first
 		break
 	}
 	return d
@@ -95,7 +95,7 @@ func (model *SessionData) LoadState() error {
 	// nothing saved so use defaults
 	if len(dashboards) == 0 {
 		defaultDashboard := NewDashboard("default", "New Dashboard")
-		dashboards = append(dashboards, &defaultDashboard)
+		dashboards = append(dashboards, defaultDashboard)
 		err = nil
 	}
 

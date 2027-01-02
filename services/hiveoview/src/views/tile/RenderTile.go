@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/hiveot/hivekit/go/api/msg"
-	"github.com/hiveot/hivekit/go/api/wot"
 	"github.com/hiveot/hivekit/go/cells/consumer"
 	history_client "github.com/hiveot/hivekit/go/cells/history/client"
 	"github.com/hiveot/hivekit/go/utils"
@@ -21,7 +20,7 @@ const RenderTileTemplate = "RenderTile.gohtml"
 // Data for RenderTile that renders the single Tile element
 type RenderTileTemplateData struct {
 	// Tile Title to display
-	Tile session.DashboardTile
+	Tile *session.DashboardTile
 
 	// export tile as json
 	CopyTileSourcePath string
@@ -47,7 +46,9 @@ type RenderTileTemplateData struct {
 // GetHistory returns the 24 hour history for the given thing affordance.
 // This truncates the result if there are too many values in the range.
 // The max amount of values is the limit set in historyapi.DefaultLimit (1000)
-func (dt RenderTileTemplateData) GetHistory(
+//
+// not a pointer receiver
+func (dt *RenderTileTemplateData) GetHistory(
 	thingID string, affType msg.AffordanceType, name string) *history.HistoryTemplateData {
 
 	timestamp := time.Now().Local()
@@ -70,12 +71,15 @@ func (dt RenderTileTemplateData) GetHistory(
 //	tileSource whose value to display
 //
 //	This returns the interaction output to display
-func (d RenderTileTemplateData) GetOutputValue(tileSource session.TileSource) (iout *consumer.InteractionOutput) {
+//
+// not a pointer receiver
+func (d *RenderTileTemplateData) GetOutputValue(
+	tileSource session.TileSource) (iout *consumer.InteractionOutput) {
 
 	// TODO: should this read a value if it isnt found?
 
-	iout = d.sess.GetOutput(tileSource.ThingID, tileSource.AffordanceType, tileSource.Name)
-	if iout == nil {
+	iout, err := d.sess.GetOutput(tileSource.ThingID, tileSource.AffordanceType, tileSource.Name)
+	if err != nil {
 		title := "n/a"
 		_, err := d.sess.GetTD(tileSource.ThingID)
 		if err != nil {
@@ -83,13 +87,7 @@ func (d RenderTileTemplateData) GetOutputValue(tileSource session.TileSource) (i
 		}
 
 		// Thing not found. return a dummy interaction output with a non-schema
-		dummy := consumer.InteractionOutput{}
-		dummy.AffordanceType = "unknown"
-		dummy.ThingID = tileSource.ThingID
-		dummy.Name = tileSource.Name
-		dummy.Value = msg.ThingValue{Raw: "n/a"}
-		dummy.Schema = &wot.DataSchema{Title: title}
-		return &dummy
+		iout.Title = title
 	}
 	return iout
 }
@@ -137,7 +135,7 @@ func RenderTile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pathArgs := map[string]string{"dashboardID": ctc.dashboardID, "tileID": ctc.tileID}
-	data := RenderTileTemplateData{
+	data := &RenderTileTemplateData{
 		Tile:                        ctc.tile,
 		CopyTileSourcePath:          getTilePath(src.GetCopyTilePath, ctc),
 		PasteTileSourcePath:         getTilePath(src.PostPasteTilePath, ctc),

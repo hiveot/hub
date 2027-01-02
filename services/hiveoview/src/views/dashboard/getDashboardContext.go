@@ -21,7 +21,7 @@ type ClientDashboardContext struct {
 // SelectedDashboard is a convenience function to return the dashboard that is
 // selected in the URL.
 // This is short for cdc.clientModel.GetDashboard(cdc.dashboardID)
-func (cdc *ClientDashboardContext) SelectedDashboard() (session.DashboardModel, bool) {
+func (cdc *ClientDashboardContext) SelectedDashboard() (*session.DashboardModel, bool) {
 	d, found := cdc.clientModel.GetDashboard(cdc.dashboardID)
 	return d, found
 }
@@ -35,9 +35,9 @@ func (cdc *ClientDashboardContext) SelectedDashboard() (session.DashboardModel, 
 //
 //	createDashboard creates a new dashboard if it isn't found (not saved)
 func getDashboardContext(r *http.Request, createDashboard bool) (
-	*session.WebClientSession, ClientDashboardContext, error) {
+	*session.WebClientSession, *ClientDashboardContext, error) {
 
-	cdc := ClientDashboardContext{}
+	cdc := &ClientDashboardContext{}
 	_, sess, err := session.GetSessionFromContext(r)
 	if err != nil {
 		return sess, cdc, err
@@ -59,7 +59,7 @@ func getDashboardContext(r *http.Request, createDashboard bool) (
 		if createDashboard {
 			dashboard = session.NewDashboard(cdc.dashboardID, "New Dashboard")
 			// make it available for rendering tiles
-			err = cdc.clientModel.UpdateDashboard(&dashboard)
+			err = cdc.clientModel.UpdateDashboard(dashboard)
 		} else {
 			err = fmt.Errorf("Dashboard with ID '%s' not found", cdc.dashboardID)
 		}
@@ -71,7 +71,7 @@ func getDashboardContext(r *http.Request, createDashboard bool) (
 //
 // dashboardPath must include the {dashboardID} string
 // cdc dashboard context info
-func getDashboardPath(dashboardPath string, cdc ClientDashboardContext) string {
+func getDashboardPath(dashboardPath string, cdc *ClientDashboardContext) string {
 	pathArgs := map[string]string{"dashboardID": cdc.dashboardID}
 	return utils.Substitute(dashboardPath, pathArgs)
 }

@@ -154,14 +154,15 @@ func (sess *WebClientSession) GetDirectory() directory.IDirectoryClient {
 // This gets the consumed thing from the session consumer and asks it for
 // the interaction output.
 func (sess *WebClientSession) GetOutput(
-	thingID string, affType msg.AffordanceType, name string) *consumer.InteractionOutput {
+	thingID string, affType msg.AffordanceType, name string) (
+	iout *consumer.InteractionOutput, err error) {
 
 	ct, err := sess.GetConsumedThing(thingID)
 	if err != nil {
-		return nil
+		return iout, err
 	}
-	iout := ct.GetIOutput(affType, name)
-	return iout
+	iout = ct.GetIOutput(affType, name)
+	return iout, nil
 }
 
 // GetTD returns the TD using the directory
@@ -414,6 +415,7 @@ func (sess *WebClientSession) SendNotify(ntype NotifyType, msgID string, text st
 			Payload: string(ntype) + ":" + msgID + ":" + text}
 	} else {
 		// not necessarily an error as a notification can be sent after the channel closes
+		// FIXME: sess.cid holds a token!?
 		slog.Warn("SendNotify. SSE channel was closed",
 			"clientID", sess.clientID,
 			"cid", sess.cid,

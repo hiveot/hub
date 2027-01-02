@@ -463,12 +463,10 @@ func (igw *IsyGateway) HandleConfigRequest(
 	return err
 }
 
-// derive a thingID from a ISY nodeID
-// ISY node IDs have spaces in them, which are not allowed in Thing IDs
+// Derive a thingID from a ISY nodeID
+// This replaces non-alphanum characters and uses lower case
 func (igw *IsyGateway) Node2ThingID(nodeAddr string) string {
-	nodeID := strings.ReplaceAll(nodeAddr, " ", "-")
-
-	return igw.baseID + ":" + nodeID
+	return utils.CleanString(igw.baseID+":"+nodeAddr, true)
 }
 
 // Receive an event from the gateway

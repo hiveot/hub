@@ -1,7 +1,6 @@
 package thing
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -20,14 +19,13 @@ const RenderEditPropertyTemplate = "EditProperty.gohtml"
 
 // Edit Thing Property data
 type RenderEditPropertyTemplateData struct {
-	ThingID    string
-	Name       string
-	DataSchema *wot.DataSchema
-	//Value      string
-	// The last known value of the property to edit
-	PropertyValue      consumer.InteractionOutput
-	PropertyInput      consumer.InteractionInput
-	TD                 *wot.TD
+	ThingID string
+	Name    string
+
+	// The last known output value of the property to edit
+	Output *consumer.InteractionOutput
+	Input  *consumer.InteractionInput
+	// TD                 *wot.TD
 	Property           wot.PropertyAffordance
 	SubmitPropertyPath string
 }
@@ -53,30 +51,21 @@ type RenderEditPropertyTemplateData struct {
 
 // obtain a schema value instance from a thingID and key
 func getConfigValue(
-	sess *session.WebClientSession, thingID string, name string) (sv RenderEditPropertyTemplateData, err error) {
+	sess *session.WebClientSession, thingID string, name string) (
+	sv *RenderEditPropertyTemplateData, err error) {
 
 	ct, err := sess.GetConsumedThing(thingID)
 	if err != nil {
 		return sv, err
 	}
 	iout := ct.GetIOutput(msg.AffordanceTypeProperty, name)
-	if iout == nil {
-		return sv, errors.New("No such property: " + name)
-	}
-	iin := consumer.NewInteractionInput(ct.GetTD(), name, iout.Value.Raw)
+	iin := consumer.NewInteractionInput(ct.GetTD(), name, iout.Raw)
 
-	// FIXME: Readproperty - handled by whom? is the digitwin service name relevant
-	// What does the wot specification for directory say?
-	//propValue, err := digitwin.ThingValuesReadProperty(hc, name, thingID)
-	//io := consumer.NewInteractionOutputFromValue(&propValue, td)
-	sv = RenderEditPropertyTemplateData{
-		//TD:         &td,
-		ThingID:    thingID,
-		Name:       name,
-		DataSchema: iout.Schema,
-		//Value:         iout.Value.Text(),
-		PropertyValue: *iout,
-		PropertyInput: *iin,
+	sv = &RenderEditPropertyTemplateData{
+		ThingID: thingID,
+		Name:    name,
+		Output:  iout,
+		Input:   iin,
 	}
 	return sv, nil
 }
@@ -84,7 +73,7 @@ func getConfigValue(
 // RenderEditProperty renders the view for Thing property configuration
 // This sets the data properties for AgentID, ThingID, Name and Config
 func RenderEditProperty(w http.ResponseWriter, r *http.Request) {
-	var data RenderEditPropertyTemplateData
+	var data *RenderEditPropertyTemplateData
 
 	thingID := chi.URLParam(r, "thingID")
 	propName := chi.URLParam(r, "name")

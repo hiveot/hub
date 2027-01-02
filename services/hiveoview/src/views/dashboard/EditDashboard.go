@@ -16,7 +16,7 @@ import (
 const RenderEditDashboardTemplateFile = "EditDashboard.gohtml"
 
 type RenderEditDashboardTemplateData struct {
-	Dashboard          session.DashboardModel
+	Dashboard          *session.DashboardModel
 	SubmitDashboard    string
 	BackgroundImageURL template.URL // safe embedded image
 }
@@ -31,7 +31,7 @@ func RenderAddDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	newDashboard := session.NewDashboard(shortid.MustGenerate(), "New Dashboard")
 	pathArgs := map[string]string{"dashboardID": newDashboard.ID}
-	data := RenderEditDashboardTemplateData{
+	data := &RenderEditDashboardTemplateData{
 		Dashboard:       newDashboard,
 		SubmitDashboard: utils.Substitute(src.PostDashboardEditPath, pathArgs),
 	}
@@ -48,7 +48,7 @@ func RenderEditDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dashboard, _ := cdc.SelectedDashboard()
-	data := RenderEditDashboardTemplateData{
+	data := &RenderEditDashboardTemplateData{
 		Dashboard:       dashboard,
 		SubmitDashboard: getDashboardPath(src.PostDashboardEditPath, cdc),
 	}
@@ -96,7 +96,7 @@ func SubmitEditDashboard(w http.ResponseWriter, r *http.Request) {
 	dashboard.Locked = locked
 	dashboard.Grid.Float = floatTiles
 
-	err = cdc.clientModel.UpdateDashboard(&dashboard)
+	err = cdc.clientModel.UpdateDashboard(dashboard)
 
 	if err != nil {
 		sess.WriteError(w, err, http.StatusBadRequest)

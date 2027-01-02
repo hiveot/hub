@@ -18,8 +18,8 @@ import (
 const RenderEditTileTemplate = "EditTile.gohtml"
 
 type EditTileTemplateData struct {
-	Dashboard session.DashboardModel
-	Tile      session.DashboardTile
+	Dashboard *session.DashboardModel
+	Tile      *session.DashboardTile
 
 	// session provides the interaction output
 	sess *session.WebClientSession
@@ -33,6 +33,7 @@ type EditTileTemplateData struct {
 	SubmitEditTilePath          string // submit the edited tile
 }
 
+// not a pointer receiver
 func (data *EditTileTemplateData) GetTypeLabel(typeID string) string {
 	label, found := session.TileTypesLabels[typeID]
 	if !found {
@@ -41,10 +42,10 @@ func (data *EditTileTemplateData) GetTypeLabel(typeID string) string {
 	return label
 }
 
+// not a pointer receiver
 func (data *EditTileTemplateData) GetUpdated(tileSource session.TileSource) string {
-
-	iout := data.sess.GetOutput(tileSource.ThingID, tileSource.AffordanceType, tileSource.Name)
-	if iout == nil {
+	iout, err := data.sess.GetOutput(tileSource.ThingID, tileSource.AffordanceType, tileSource.Name)
+	if err != nil {
 		return ""
 	}
 	//return utils.FormatDateTime(iout.Timestamp, "S")
@@ -52,9 +53,10 @@ func (data *EditTileTemplateData) GetUpdated(tileSource session.TileSource) stri
 }
 
 // GetValue returns the value of a tile source
-func (data EditTileTemplateData) GetValue(tileSource session.TileSource) string {
-	iout := data.sess.GetOutput(tileSource.ThingID, tileSource.AffordanceType, tileSource.Name)
-	if iout == nil {
+// not a pointer receiver
+func (data *EditTileTemplateData) GetValue(tileSource session.TileSource) string {
+	iout, err := data.sess.GetOutput(tileSource.ThingID, tileSource.AffordanceType, tileSource.Name)
+	if err != nil {
 		return ""
 	}
 	return iout.ToString()
@@ -73,7 +75,7 @@ func RenderEditTile(w http.ResponseWriter, r *http.Request) {
 		ctc.tileID = shortid.MustGenerate()
 	}
 	// ctDir := sess.GetConsumedThingsDirectory()
-	data := EditTileTemplateData{
+	data := &EditTileTemplateData{
 		sess:                        sess,
 		Dashboard:                   ctc.dashboard,
 		Tile:                        ctc.tile,
@@ -168,7 +170,7 @@ func SubmitEditTile(w http.ResponseWriter, r *http.Request) {
 
 	// add the new tile to the dashboard
 	cdc.dashboard.Tiles[tile.ID] = tile
-	cdc.clientModel.UpdateDashboard(&cdc.dashboard)
+	cdc.clientModel.UpdateDashboard(cdc.dashboard)
 
 	if found {
 		// Notify the UI that the tile has changed. The eventName was provided

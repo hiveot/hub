@@ -63,16 +63,8 @@ func RenderTileSourceRow(w http.ResponseWriter, r *http.Request) {
 	var sourceID = fmt.Sprintf("%s/%s/%s", affType, thingID, name)
 
 	iout := ct.GetIOutput(affType, name)
-	if iout == nil {
-		err = fmt.Errorf("RenderTileSourceRow: No such affordance!?: %s", sourceID)
-		if err != nil {
-			sess.WriteError(w, err, http.StatusInternalServerError)
-			return
-		}
-	}
 
-	// if no value was ever received then use n/a
-	latestValue := iout.Value.Text() + " " + iout.UnitSymbol()
+	latestValue := iout.ToString()
 	latestUpdated := utils.FormatAge(iout.Timestamp)
 	title := ct.GetTD().Title + " " + iout.Title
 

@@ -1,6 +1,6 @@
 <!--Table with writable properties of a Thing-->
 
-{{- /*gotype:github.com/hiveot/hub/services/hiveoview/src/views/thingdetails.ThingDetailsTemplateData*/ -}}
+{{- /* gotype: github.com/hiveot/hub/services/hiveoview/src/views/thingdetails.ThingDetailsTemplateData */ -}}
 
 <h-grid-table id="config-list-id" striped border >
 	<li class="title-row">
@@ -14,7 +14,7 @@
 
     {{/*	Iterate the sorted writable property names */}}
     {{range $name := .ConfigNames}}
-      {{$v := $.CT.GetValue "property" $name}}
+      {{$v := $.CT.GetIOutput "property" $name}}
 				<li>
 					<div>{{/*icon*/}}</div>
           {{/*	Configuration Name*/}}
@@ -39,9 +39,9 @@
               {{/*replace show value on sse event, sent by ClientSession.go:onEvent */}}
 							{{/*properties and events use the same namespace*/}}
 							<span sse-swap="property/{{$.ThingID}}/{{$name}}" hx-swap="innerHTML" hx-target="this">
-							{{$v.Value.Text}}
+							{{$v.ToString}}
 							</span>
-                {{$v.UnitSymbol}}
+               				{{$v.Schema.Unit}}
 						</button>
 					</div>
 

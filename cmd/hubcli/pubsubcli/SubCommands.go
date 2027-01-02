@@ -49,8 +49,8 @@ func HandleSubEvProp(co *consumer.Consumer, dirCl directory.IDirectoryClient, th
 	fmt.Printf("Subscribing to thingID: '%s', name: '%s'\n\n", thingID, name)
 
 	rowFormat := "%-14.14s %-20.20s %-20.20s %-20.20s %-12.12s %-30.30s %-40.40s\n"
-	fmt.Printf(rowFormat, "Time", "Sender ID", "ThingID", "Title", "Type", "Affordance Name", "Value")
-	fmt.Printf(rowFormat, "----", "---------", "-------", "-----", "----", "---------------", "-----")
+	fmt.Printf(rowFormat, "Time", "Sender ID", "ThingID", "Title", "Type", "Notification Name", "Value")
+	fmt.Printf(rowFormat, "----", "---------", "-------", "-----", "----", "-----------------", "-----")
 
 	err := co.Subscribe(thingID, name)
 	err = co.ObserveProperty(thingID, name)

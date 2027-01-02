@@ -1,10 +1,10 @@
 <!--Tile renderer-->
 
-{{- /*gotype:github.com/hiveot/hub/services/hiveoview/src/views/tile.RenderTileTemplateData*/ -}}
+{{- /* gotype: github.com/hiveot/hub/services/hiveoview/src/views/tile.RenderTileTemplateData */ -}}
 {{/*Tile CSS is defined in RenderDashboardPage.gohtml*/}}
 
 
-{{if not .Tile.ID}}
+{{if not .Tile}}
     {{/*	hx-params="none" hides hx-vals defined in parent*/}}
 		<div hx-trigger="intersect once"
 		     hx-swap="outerHTML"

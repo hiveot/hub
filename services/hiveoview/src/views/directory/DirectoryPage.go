@@ -52,7 +52,7 @@ func RenderDirectory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	agentGroups := GroupByAgent(tdMap)
-	data := DirectoryTemplateData{}
+	data := &DirectoryTemplateData{}
 	data.Groups = agentGroups
 
 	if err == nil {

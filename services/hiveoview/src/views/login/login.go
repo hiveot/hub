@@ -26,7 +26,7 @@ func RenderLogin(w http.ResponseWriter, r *http.Request) {
 	// hx-headers doesnt work on posting a form, so use query instead to pass a CID
 	cid := "login-" + shortid.MustGenerate()
 	postLoginPath := fmt.Sprintf("%s?%s=%s", src.UIPostFormLoginPath, api.ConnectionIDHeader, cid)
-	data := LoginTemplateData{
+	data := &LoginTemplateData{
 		LoginID:       "",
 		LoginError:    "",
 		PostLoginPath: postLoginPath,

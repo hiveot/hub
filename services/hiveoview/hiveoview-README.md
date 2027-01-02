@@ -8,6 +8,10 @@ This viewer is reworked to use HiveKit. It is no longer functional.
 
 ### Phase 0: rework to use HiveKit
 
+- fix template errors
+- fix missing data 
+
+
 ### Phase 2: Use web workers in the browser to manage connectivity better
 tbd
 

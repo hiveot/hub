@@ -1,19 +1,20 @@
 package tile
 
 import (
-	"github.com/hiveot/hub/services/hiveoview/src"
-	"github.com/hiveot/hub/services/hiveoview/src/session"
-	"github.com/hiveot/hub/services/hiveoview/src/views/app"
 	"log/slog"
 	"net/http"
 	"strings"
+
+	"github.com/hiveot/hub/services/hiveoview/src"
+	"github.com/hiveot/hub/services/hiveoview/src/session"
+	"github.com/hiveot/hub/services/hiveoview/src/views/app"
 )
 
 const RenderConfirmDeleteTileTemplate = "DeleteTile.gohtml"
 
 type ConfirmDeleteTileTemplateData struct {
-	Dashboard            session.DashboardModel
-	Tile                 session.DashboardTile
+	Dashboard            *session.DashboardModel
+	Tile                 *session.DashboardTile
 	SubmitDeleteTilePath string
 }
 
@@ -55,7 +56,7 @@ func SubmitDeleteTile(w http.ResponseWriter, r *http.Request) {
 		slog.String("tileID", ctc.tileID),
 	)
 	delete(ctc.dashboard.Tiles, ctc.tileID)
-	ctc.clientModel.UpdateDashboard(&ctc.dashboard)
+	ctc.clientModel.UpdateDashboard(ctc.dashboard)
 
 	// Notify the UI that the tile has been removed.
 	eventName := strings.ReplaceAll(src.DashboardUpdatedEvent, "{dashboardID}", ctc.dashboardID)

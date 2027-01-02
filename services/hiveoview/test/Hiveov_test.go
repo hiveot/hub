@@ -125,7 +125,7 @@ func TestStartStop(t *testing.T) {
 	svc, err := service.NewHiveovService(
 		testEnv.Env, servicePort, true, "",
 		testEnv.CertBundle.ServerCert, testEnv.CertBundle.RootCAs,
-		timeout, storeDir)
+		storeDir)
 
 	require.NoError(t, err)
 	cc1.SetRequestSink(svc)
@@ -151,7 +151,7 @@ func TestLogin(t *testing.T) {
 	svc, err := service.NewHiveovService(
 		testEnv.Env, servicePort, true, "",
 		testEnv.CertBundle.ServerCert, testEnv.CertBundle.RootCAs,
-		timeout, storeDir)
+		storeDir)
 	rcThing1.SetRequestSink(svc)
 	require.NoError(t, err)
 	svc.Start()
@@ -214,7 +214,7 @@ func TestMultiConnectDisconnect(t *testing.T) {
 	svc, err := service.NewHiveovService(
 		testEnv.Env, servicePort, true, "",
 		testEnv.CertBundle.ServerCert, testEnv.CertBundle.RootCAs,
-		timeout, storeDir)
+		storeDir)
 
 	require.NoError(t, err)
 	svc.Start()

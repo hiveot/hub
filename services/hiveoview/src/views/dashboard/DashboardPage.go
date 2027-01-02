@@ -19,7 +19,7 @@ const RenderDashboardTemplate = "DashboardPage.gohtml"
 const RenderDashboardImportTemplate = "DashboardImport.gohtml"
 
 type DashboardPageTemplateData struct {
-	Dashboard session.DashboardModel
+	Dashboard *session.DashboardModel
 	// navigation
 	DashboardUpdatedEvent       string
 	RenderDeleteDashboardPath   string
@@ -32,11 +32,11 @@ type DashboardPageTemplateData struct {
 
 // GetTileTemplateData returns empty rendering data for rendering a tile.
 // The main purpose is to provide a tile in the dashboard with its hx-get url
-func (data DashboardPageTemplateData) GetTileTemplateData(tileID string) tile.RenderTileTemplateData {
+func (data *DashboardPageTemplateData) GetTileTemplateData(tileID string) *tile.RenderTileTemplateData {
 
 	pathArgs := map[string]string{"dashboardID": data.Dashboard.ID, "tileID": tileID}
 	renderTilePath := utils.Substitute(src.RenderTilePath, pathArgs)
-	tileTemplateData := tile.RenderTileTemplateData{
+	tileTemplateData := &tile.RenderTileTemplateData{
 		//DashboardID:      data.Dashboard.ID,
 		ReRenderTilePath: renderTilePath,
 	}
@@ -55,7 +55,7 @@ func RenderDashboardPage(w http.ResponseWriter, r *http.Request) {
 		slog.String("clcid", sess.GetCLCID()),
 		slog.String("remoteAddr", r.RemoteAddr),
 	)
-	data := DashboardPageTemplateData{}
+	data := &DashboardPageTemplateData{}
 	data.Dashboard, _ = cdc.SelectedDashboard()
 	// fixme: redirect in router
 	if data.Dashboard.ID == "" {
@@ -137,6 +137,6 @@ func SubmitDashboardLayout(w http.ResponseWriter, r *http.Request) {
 		slog.String("size", layoutSize))
 
 	// save the updated dashboard
-	cdc.clientModel.UpdateDashboard(&dashboard)
+	cdc.clientModel.UpdateDashboard(dashboard)
 	sess.WriteError(w, err, http.StatusOK)
 }

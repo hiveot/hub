@@ -99,7 +99,9 @@ func (svc *OWServerBinding) GetOWThing(thingID string) (*StandardOWThing, bool) 
 
 // One place to define Node IDs
 func (svc *OWServerBinding) Node2ThingID(node *eds.OneWireNode) string {
-	return svc.bindingID + ":" + node.ROMId
+
+	thingID := utils.CleanString(svc.bindingID+":"+node.ROMId, true)
+	return thingID
 }
 
 // Start the OWServer protocol binding

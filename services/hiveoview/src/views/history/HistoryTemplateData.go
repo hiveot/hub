@@ -19,23 +19,18 @@ type HistoryTemplateData struct {
 	ct consumer.ConsumedThing
 
 	// history of this interaction output
-	tdoc    *wot.TD
-	affType msg.AffordanceType
+	TD             *wot.TD
+	AffordanceType msg.AffordanceType
 
-	Name string
-
-	// latest value
-	Value msg.ThingValue
-	// data type
-	Schema *wot.DataSchema
-	// unit symbol derived from the dataschema
-	UnitSymbol string
-
+	Name  string
 	Title string // allow override to data description
 
-	// property or event id as published
+	// property/event id as published via SSE
 	//  {affordanceType}/{thingID}/{name}/
-	//ID string //
+	ID string
+
+	// latest value; .ID is the event
+	Latest *consumer.InteractionOutput
 
 	// history information
 	EndTime     time.Time
@@ -59,6 +54,15 @@ type HistoryDataPoint struct {
 	Y any    `json:"y"`
 }
 
+// return the latest value as interaction output
+// func (ht *HistoryTemplateData) GetIOutput() (iout consumer.InteractionOutput) {
+// 	iout = *consumer.NewInteractionOutput(
+// 		ht.TD, ht.affType, ht.Name, ht.Value.Raw, ht.Value.Timestamp)
+// 	// allow override of property title
+// 	iout.Title = ht.Title
+// 	return iout
+// }
+
 // AsJSON returns the values as a json string
 // Booleans are converted to 0 and 1
 func (ht *HistoryTemplateData) AsJSON() string {
@@ -66,7 +70,7 @@ func (ht *HistoryTemplateData) AsJSON() string {
 
 	for _, m := range ht.Values {
 		yValue := m.Data
-		if ht.Schema.Type == wot.DataTypeBool {
+		if ht.Latest.Schema.Type == wot.DataTypeBool {
 			boolValue := utils.DecodeAsBool(m.Data)
 			yValue = 0
 			if boolValue {
@@ -79,54 +83,6 @@ func (ht *HistoryTemplateData) AsJSON() string {
 	}
 	dataJSON, _ := json.Marshal(dataList)
 	return string(dataJSON)
-}
-
-// GetObjectValues returns the history as an array of interaction objects
-// If this is an object then return an element for each object property, otherwise
-// return an array with 1 element.
-func (ht *HistoryTemplateData) GetObjectValues() []consumer.InteractionOutput {
-	if ht.Schema.Type != "object" {
-		iout := consumer.NewInteractionOutput(
-			ht.tdoc, ht.affType, ht.Name, ht.Value.Raw, ht.Value.Timestamp)
-		return []consumer.InteractionOutput{*iout}
-	}
-
-	objectValues := map[string]any{}
-	objectAsJson, err := json.Marshal(ht.Value.Raw)
-	if err == nil {
-		err = json.Unmarshal(objectAsJson, &objectValues)
-	}
-	ioutList := make([]consumer.InteractionOutput, 0, len(objectValues))
-
-	if err != nil {
-		slog.Error("failed decoding object", "err", err.Error())
-		return ioutList
-	}
-	// each object property is a row in the list
-	// history of object values is currently not supported
-	for name, schema := range ht.Schema.Properties {
-		raw, found := objectValues[name]
-		_ = found
-
-		iout := consumer.NewInteractionOutput(
-			ht.tdoc, ht.affType, ht.Name, raw, ht.Value.Timestamp)
-		iout.Title = ht.Title + " - " + schema.Title
-		ioutList = append(ioutList, *iout)
-	}
-	sort.Slice(ioutList, func(i, j int) bool {
-		return ioutList[i].Title < ioutList[j].Title
-	})
-	return ioutList
-}
-
-// NextDay return the time +1 day
-func (ht *HistoryTemplateData) NextDay() time.Time {
-	return ht.EndTime.Add(time.Hour * 24)
-}
-
-// PrevDay return the time -1 day
-func (ht *HistoryTemplateData) PrevDay() time.Time {
-	return ht.EndTime.Add(-time.Hour * 24)
 }
 
 // CompareToday returns 0 if the timestamp is that of local time somewhere today
@@ -142,6 +98,56 @@ func (ht *HistoryTemplateData) CompareToday() int {
 	}
 	diff := ht.EndTime.Compare(time.Now())
 	return diff
+}
+
+// GetObjectValues returns the history as an array of interaction objects
+// If this is an object then return an element for each object property, otherwise
+// return an array with 1 element with the latest value.
+func (ht *HistoryTemplateData) GetObjectValues() []*consumer.InteractionOutput {
+	if ht.Latest.Schema.Type != "object" {
+		iout := ht.Latest
+		// iout := consumer.NewInteractionOutput(
+		// 	ht.TD, ht.affType, ht.Name, ht.Value.Raw, ht.Value.Timestamp)
+		return []*consumer.InteractionOutput{iout}
+	}
+
+	// each property of the object is an interaction output in the result
+	objectValues := map[string]any{}
+	objectAsJson, err := json.Marshal(ht.Latest.Raw)
+	if err == nil {
+		err = json.Unmarshal(objectAsJson, &objectValues)
+	}
+	ioutList := make([]*consumer.InteractionOutput, 0, len(objectValues))
+
+	if err != nil {
+		slog.Error("failed decoding object", "err", err.Error())
+		return ioutList
+	}
+	// each object property is a row in the list
+	// history of object values is currently not supported
+	for name, schema := range ht.Latest.Schema.Properties {
+		raw, found := objectValues[name]
+		_ = found
+
+		iout := consumer.NewInteractionOutput(
+			ht.TD, ht.AffordanceType, ht.Name, raw, ht.Latest.Timestamp)
+		iout.Title = ht.Title + " - " + schema.Title
+		ioutList = append(ioutList, iout)
+	}
+	sort.Slice(ioutList, func(i, j int) bool {
+		return ioutList[i].Title < ioutList[j].Title
+	})
+	return ioutList
+}
+
+// NextDay return the time +1 day
+func (ht *HistoryTemplateData) NextDay() time.Time {
+	return ht.EndTime.Add(time.Hour * 24)
+}
+
+// PrevDay return the time -1 day
+func (ht *HistoryTemplateData) PrevDay() time.Time {
+	return ht.EndTime.Add(-time.Hour * 24)
 }
 
 // NewHistoryTemplateData reads the value history for the given time range
@@ -182,13 +188,26 @@ func NewHistoryTemplateData(
 		return nil, err
 	}
 
+	latestIOutput := consumer.NewInteractionOutput(
+		tdoc, affType, name, nil, "")
+
+	// allow override of property title
+	latestIOutput.Title = title
+
+	// include the latest value if available
+	if len(values) > 0 {
+		latestNotif := values[len(values)-1]
+		latestIOutput.Raw = latestNotif.Data
+		latestIOutput.Timestamp = latestNotif.Timestamp
+	}
+
 	histData := &HistoryTemplateData{
-		// InteractionOutput: *iout,
-		// ID:                iout.ID,
-		Schema:  schema,
-		tdoc:    tdoc,
-		affType: affType,
-		Name:    name,
+		TD:             tdoc,
+		AffordanceType: affType,
+		Name:           name,
+		Latest:         latestIOutput,
+		ID:             latestIOutput.ID, // sse {aff}/{thingID}/{name} for this output
+
 		EndTime: endTime,
 		// chart expects ISO timestamp: yyyy-mm-ddTHH:MM:SS.sss-07:00
 		EndTimeStr:     utils.FormatUTCMilli(endTime),
@@ -198,9 +217,7 @@ func NewHistoryTemplateData(
 		ItemsRemaining: false,
 	}
 
-	histData.UnitSymbol = schema.UnitSymbol()
 	histData.Title = title //+ " of " + ct.Title
-	//hs.DataSchema.Title = hs.Title
 	histData.Stepped = schema.Type == wot.DataTypeBool
 
 	// TODO: (if needed) if items remaining, get the rest in an additional call

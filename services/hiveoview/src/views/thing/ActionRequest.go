@@ -108,7 +108,7 @@ func RenderActionRequest(w http.ResponseWriter, r *http.Request) {
 	actionStatus, found := values.ReadAction(thingID, name)
 	iinput := consumer.NewInteractionInput(tdoc, name, actionStatus.Input)
 	_ = found
-	data := ActionRequestTemplateData{
+	data := &ActionRequestTemplateData{
 		ThingID: thingID,
 		Name:    name,
 		Action:  actionAff,
@@ -239,19 +239,14 @@ func SubmitActionRequest(w http.ResponseWriter, r *http.Request) {
 
 	// the async reply will contain status update
 	//sess.SendNotify(session.NotifyInfo, "Delivery Status for '"+actionName+"': "+stat.State)
-	unitSymbol := ""
+	unit := ""
 	if actionAff.Output != nil {
-		unit := actionAff.Output.Unit
-		if unit != "" {
-			// unitInfo, found := vocab.UnitClassesMap[unit]
-			// if found {
-			// unitSymbol = unitInfo.Symbol
-			// }
-			unitSymbol = unit
-		}
+		unit = actionAff.Output.Unit
 	}
 
-	notificationText := fmt.Sprintf("Action %s: %v %s", actionTitle, reply, unitSymbol)
+	notificationText := fmt.Sprintf("Action %s: %v %s",
+		actionTitle, reply, unit)
+
 	sess.SendNotify(session.NotifySuccess, "", notificationText)
 
 	w.WriteHeader(http.StatusOK)

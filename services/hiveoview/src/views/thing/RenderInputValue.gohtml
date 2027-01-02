@@ -5,15 +5,15 @@
     Currently only native types are supported, eg text, boolean
  -->
 
-{{- /*gotype:github.com/hiveot/hivekit/cells/consumer.InteractionInput*/ -}}
+{{- /* gotype: github.com/hiveot/hivekit/go/cells/consumer.InteractionInput */ -}}
 
 {{$minmax := ""}}
-{{$iv := .Value.Text}}
+{{$iv := .ToString}}
 
 {{if not .Schema}}
 {{else if .Schema.Enum }}
     {{/*	=== Enum Selection Input ===*/}}
-    {{/* add a select with list of options for the .DataSchema.Enum values */}}
+    {{/* add a select with list of options for the .Schema.Enum values */}}
 		<select id="input-{{.Name}}" name="{{.Name}}" autofocus>
         {{ range $enumValue := .Schema.Enum}}
 					<option {{if eq $enumValue $iv}} selected {{end}}>
@@ -33,7 +33,7 @@
 		       autofocus autocomplete="off" type="number"
 		       value="{{$iv}}"
 		/>
-		<small>Current value: {{.Value.Text}} {{.Schema.Unit}} {{$minmax}} </small>
+		<small>Current value: {{.ToString}} {{.Schema.Unit}} {{$minmax}} </small>
 
 {{else if eq .Schema.Type "integer"}}
     {{/*	=== Integer Input ===*/}}
@@ -44,7 +44,7 @@
 		       autofocus autocomplete="off" type="number"
 		       value="{{$iv}}"
 		/>
-		<small>Current value: {{.Value.Text}} {{.Schema.Unit}} {{$minmax}}</small>
+		<small>Current value: {{.ToString}} {{$minmax}}</small>
 
 {{else if eq .Schema.Type "boolean"}}
     {{/*	=== Switch Input ===*/}}
@@ -57,7 +57,7 @@
     {{/*	=== Text Input ===*/}}
 		<input id="input-{{.Name}}" name="{{.Name}}"
 		       type="text" autofocus 
-		       value="{{.Value.Text}}"
+		       value="{{.ToString}}"
 		/>
 {{else}}
     {{/*	=== Complex Input is not supported ===*/}}

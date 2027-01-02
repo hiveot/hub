@@ -33,7 +33,7 @@ type AppHeadTemplateData struct {
 	Logo                   string
 	Title                  string
 	Status                 *ConnectStatusTemplateData
-	AppHeadDashboards      []AppHeadDashboardData
+	AppHeadDashboards      []*AppHeadDashboardData
 	ReRenderAppHeadPath    string
 	RenderDashboardAddPath string
 	RenderAppAboutPath     string
@@ -53,7 +53,7 @@ func RenderAppHead(w http.ResponseWriter, r *http.Request) {
 		Logo:                   "/static/hiveot.svg",
 		Title:                  "HiveOT",
 		Status:                 GetConnectStatus(r),
-		AppHeadDashboards:      []AppHeadDashboardData{},
+		AppHeadDashboards:      []*AppHeadDashboardData{},
 		ReRenderAppHeadPath:    src.RenderAppHeadPath,
 		RenderAppAboutPath:     src.RenderAboutPath,
 		RenderDirectoryPath:    src.RenderThingDirectoryPath,
@@ -63,7 +63,7 @@ func RenderAppHead(w http.ResponseWriter, r *http.Request) {
 	// add the dashboards from the client data model to the menu
 	for _, dashboardModel := range cm.Dashboards {
 		pathArgs := map[string]string{"dashboardID": dashboardModel.ID}
-		dashboardData := AppHeadDashboardData{
+		dashboardData := &AppHeadDashboardData{
 			ID:                         dashboardModel.ID,
 			Title:                      dashboardModel.Title,
 			GetDashboardRawPath:        utils.Substitute(src.RenderDashboardExportPath, pathArgs),

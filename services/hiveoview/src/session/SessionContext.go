@@ -75,7 +75,7 @@ func AddSessionToContext(sm *WebSessionManager) func(next http.Handler) http.Han
 				slog.String("Method", r.Method),
 				slog.String("RequestURI", r.RequestURI),
 			)
-			sess, err = sm.ConnectWithToken(w, r, clientID, cid, authToken)
+			sess, err = sm.ConnectWithToken(w, r, clientID, authToken, cid)
 			if err != nil {
 				slog.Warn("AddSessionToContext: Session is no longer valid. Redirect to login.",
 					slog.String("remoteAdd", r.RemoteAddr),

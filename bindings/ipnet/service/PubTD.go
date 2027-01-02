@@ -3,6 +3,7 @@ package service
 import (
 	"github.com/hiveot/hivekit/go/api/vocab"
 	"github.com/hiveot/hivekit/go/api/wot"
+	"github.com/hiveot/hivekit/go/utils"
 	"github.com/hiveot/hub/bindings/ipnet/config"
 )
 
@@ -25,7 +26,8 @@ func (svc *IPNetBinding) MakeBindingTD() *wot.TD {
 
 // MakeDeviceTD generates a TD document for discovered devices
 func (svc *IPNetBinding) MakeDeviceTD(deviceInfo *IPDeviceInfo) *wot.TD {
-	thingID := "urn:" + deviceInfo.MAC
+	thingID := utils.CleanString("urn:"+deviceInfo.MAC, true)
+
 	deviceName := deviceInfo.GetDefaultName()
 	tdoc := wot.NewTD(thingID, deviceName, vocab.DeviceNet)
 
